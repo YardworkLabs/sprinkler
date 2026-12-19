@@ -48,6 +48,14 @@ impl Environment for Fake {
             Err("no dotnet".to_owned())
         }
     }
+
+    fn locate_azahar(&self) -> Result<(), String> {
+        if self.exists(Path::new("/usr/bin/azahar")) {
+            Ok(())
+        } else {
+            Err("no Azahar".to_owned())
+        }
+    }
 }
 
 const RIDS: [(&str, &str); 7] = [
@@ -257,6 +265,23 @@ const N3DS_READY: [&str; 6] = [
     "/dkp/tools/bin/smdhtool",
     "/dkp/tools/bin/3dsxtool",
 ];
+
+#[test]
+fn the_doctor_reports_a_missing_emulator_without_blocking_3ds_packages() {
+    let mut files = N3DS_READY.to_vec();
+    files.push("/usr/bin/python3");
+    let mut env = Fake::new(&[("DEVKITPRO", "/dkp"), ("PATH", "/usr/bin")], &files);
+    let report = doctor(Console::N3ds, &env);
+    assert!(report.available);
+    assert_eq!(report.notes, ["can't run packages: no Azahar"]);
+    for console in Console::ALL.into_iter().filter(|c| *c != Console::N3ds) {
+        assert_eq!(doctor(console, &env).notes, missing(console, &env));
+    }
+    env.files.insert("/usr/bin/azahar".into());
+    assert_eq!(doctor(Console::N3ds, &env), Doctor::ready());
+    env.nightly = false;
+    assert!(!doctor(Console::N3ds, &env).available);
+}
 
 #[test]
 fn the_doctor_needs_dotnet_unless_a_linked_script_is_given() {
@@ -472,6 +497,56 @@ fn the_artifact_is_where_the_script_writes_it() {
         artifact(Console::N3ds, archive, out, &cia).archives,
         [PathBuf::from("/o/Game.3dsx"), PathBuf::from("/o/Game.cia")]
     );
+}
+
+#[test]
+fn the_3ds_runner_passes_the_first_archive_as_one_argument() {
+    let package = Artifact {
+        directory: "/build output".into(),
+        archives: vec![
+            "/build output/Game.3dsx".into(),
+            "/build output/Game.cia".into(),
+        ],
+    };
+    let script = source_root().join("tools/3ds/run-azahar.sh");
+    assert!(script.is_file());
+    for device in [None, Some("azahar")] {
+        let command = run_command(Console::N3ds, &package, device).unwrap();
+        assert_eq!(command.get_program(), "bash");
+        assert_eq!(
+            command.get_args().collect::<Vec<_>>(),
+            [
+                script.as_os_str(),
+                std::ffi::OsStr::new("--interactive"),
+                package.archives[0].as_os_str()
+            ]
+        );
+    }
+}
+
+#[test]
+fn the_run_request_rejects_an_unsupported_target_device_or_empty_package() {
+    let request = |console, device: Option<&str>| {
+        let run = Request::Run {
+            artifact: Artifact {
+                directory: "/build output".into(),
+                archives: Vec::new(),
+            },
+            device: device.map(str::to_owned),
+        };
+        let (reply, ok) = respond(&ConsoleTarget::new(console), &request_text(&run));
+        assert!(!ok);
+        parse_reply::<()>(&reply).unwrap_err()
+    };
+    assert_eq!(
+        request(Console::Psp, None),
+        "target psp can't run a package"
+    );
+    assert_eq!(
+        request(Console::N3ds, Some("console")),
+        "target 3ds runs packages in azahar only, not on console"
+    );
+    assert!(request(Console::N3ds, None).contains("no archive to run"));
 }
 
 #[test]

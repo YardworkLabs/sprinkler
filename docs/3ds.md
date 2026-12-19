@@ -9,7 +9,8 @@ This page is for maintainers who package a game as a 3DS `.3dsx` or `.cia` and t
 | `DEVKITPRO` with devkitARM, libctru, citro2d, citro3d (`dkp-pacman -S 3ds-dev`) | Compile the shell and link it. `DEVKITARM` defaults to `$DEVKITPRO/devkitARM` |
 | `smdhtool` and `3dsxtool` in `$DEVKITPRO/tools/bin` | Write the icon data and the `.3dsx` |
 | `makerom` and `bannertool` (only for `--cia`) in `EMBER_3DS_TOOLS`, `$DEVKITPRO/tools/bin`, or `PATH` | Build the installable `.cia` |
-| Azahar and `swiftc` (only for the runner) | Run a build and capture screenshots on macOS |
+| Azahar and Perl (only for the runner) | Run a build and save its logs on Linux or macOS |
+| `swiftc` and Screen Recording permission for the terminal | Capture screenshots or time taps on macOS |
 
 The shared requirements are in [Build a game for a console](building.md#requirements).
 
@@ -76,26 +77,34 @@ cargo run --locked -p ember-3ds-texture --features cook -- --help
 
 ## Run
 
-`tools/3ds/run-azahar.sh` boots a `.3dsx` or `.cia` in Azahar on macOS, runs it, and saves both screens as PNG files.
+`tools/3ds/run-azahar.sh` boots a `.3dsx` or `.cia` in Azahar on Linux or macOS. Run it with `--interactive` to play until you close Azahar. A timed run saves both screens as PNG files on macOS.
 
 ```sh
-tools/3ds/run-azahar.sh --seconds 10 out/3ds/<Name>.3dsx
+tools/3ds/run-azahar.sh --locate
+tools/3ds/run-azahar.sh --interactive out/3ds/Game.3dsx
+tools/3ds/run-azahar.sh --seconds 10 out/3ds/Game.3dsx
 ```
 
-It starts Azahar from a fresh user directory with a copy of your Azahar config, so your own settings and saves stay untouched. It installs a `.cia` into that directory first. The terminal needs the Screen Recording permission.
+The runner starts Azahar from a fresh user directory with a copy of your Azahar config, so your own settings and saves stay untouched. It installs a `.cia` into that directory first.
+
+The 3DS target's `run` request opens the first package archive in interactive mode. Omit the device or set it to `azahar`. The target's `doctor` reports a missing emulator. You can still build packages without it.
+
+The runner checks `--azahar`, then `$AZAHAR`, then `azahar` on `PATH`. If none is set, it looks in `/Applications` and `~/Applications` for `Azahar.app` on macOS. On Linux it tries `~/.local/bin/azahar`, `~/Applications/azahar.AppImage`, then `/opt/azahar/azahar`.
 
 | Option | Use it to |
 |---|---|
-| `--seconds <N>` | Run for N seconds after the first frame. The default is 10 |
-| `--shots "<T1 T2>"` | Capture at these whole seconds. The default is N/2 and N-1 |
+| `--interactive` | Play until Azahar closes. Omit `--seconds` and `--shots` |
+| `--seconds <N>` | Run for at least 2 whole seconds. The default is 10. Timing starts at launch on Linux and at the first frame on macOS |
+| `--shots "<T1 T2>"` | Capture at these whole seconds before the end of the run (macOS only). The default is N/2 and N-1 |
 | `--keys "<T:BUTTON>"` | Press buttons, for example `"8:start 10:a 12:cdown/1.5"`. The game needs a replay build |
-| `--taps "<T:X,Y>"` | Touch the bottom screen at pixel X,Y of the 320x240 screen |
+| `--taps "<T:X,Y>"` | Touch pixel X,Y of the 320x240 bottom screen T seconds after launch on Linux or the first frame on macOS |
 | `--new-3ds` | Boot as a New 3DS. The default is an Old 3DS |
 | `--console-speed` | Run at about the console's CPU and GPU speed, to judge frame and load times |
 | `--cpu-clock <N>` | Set Azahar's CPU clock to N percent, from 5 to 400. It overrides the clock of `--console-speed` |
 | `--out <dir>` | Choose the output folder. The default is `out/3ds/azahar/<game name>` |
 | `--keep-user` | Keep Azahar's config and SD card in `<out>/user` |
-| `--azahar <path>` | Point at the Azahar app. The default is `$AZAHAR`, else `/Applications/Azahar.app` |
+| `--azahar <path>` | Point at the Azahar binary or the macOS app |
+| `--locate` | Print the binary path without starting Azahar. No game is needed |
 
 Azahar's default speed does not match a console. It counts no cache misses, so it is faster than an Old 3DS. It ignores the 804 MHz mode, so it is slower than a New 3DS. `--console-speed` sets the CPU clock to 40 % for an Old 3DS and 120 % for a New 3DS, and turns on Azahar's 3DS GPU timings. The percentages are estimates, so confirm timings on a console.
 

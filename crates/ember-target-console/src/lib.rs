@@ -51,6 +51,7 @@ pub struct PackageOptions {
 pub(crate) const DEVKITPRO_TOOLS: (&str, Option<&str>, &str) = ("DEVKITPRO", None, "tools/bin");
 const DEVKITPPC_BIN: (&str, Option<&str>, &str) = ("DEVKITPPC", None, "bin");
 const DEVKITA64_BIN: (&str, Option<&str>, &str) = ("DEVKITA64", None, "bin");
+const AZAHAR_RUNNER: &str = "tools/3ds/run-azahar.sh";
 
 impl Console {
     pub const ALL: [Console; 7] = [
@@ -255,6 +256,7 @@ pub trait Environment {
     fn exists(&self, path: &Path) -> bool;
     fn nightly_has_rust_src(&self) -> Result<(), String>;
     fn dotnet_sdk(&self) -> Result<(), String>;
+    fn locate_azahar(&self) -> Result<(), String>;
 }
 
 pub struct Host;
@@ -306,6 +308,20 @@ impl Environment for Host {
             ))
         }
     }
+
+    fn locate_azahar(&self) -> Result<(), String> {
+        let output = Command::new("bash")
+            .arg(source_root().join(AZAHAR_RUNNER))
+            .arg("--locate")
+            .stdin(Stdio::null())
+            .output()
+            .map_err(|e| format!("could not run {AZAHAR_RUNNER}: {e}"))?;
+        if output.status.success() {
+            Ok(())
+        } else {
+            Err(String::from_utf8_lossy(&output.stderr).trim().to_owned())
+        }
+    }
 }
 
 fn root_dir(env: &dyn Environment, name: &str, default: Option<&str>) -> Option<PathBuf> {
@@ -342,6 +358,17 @@ pub fn missing(console: Console, env: &dyn Environment) -> Vec<String> {
         notes.push(e);
     }
     notes
+}
+
+fn doctor(console: Console, env: &dyn Environment) -> Doctor {
+    let mut notes = missing(console, env);
+    let available = notes.is_empty();
+    if console == Console::N3ds
+        && let Err(error) = env.locate_azahar()
+    {
+        notes.push(format!("can't run packages: {error}"));
+    }
+    Doctor { available, notes }
 }
 
 fn check(requirement: &Requirement, env: &dyn Environment, notes: &mut Vec<String>) {
@@ -494,6 +521,35 @@ pub fn script_archive(
     Ok(archive.clone())
 }
 
+fn run_command(
+    console: Console,
+    artifact: &Artifact,
+    device: Option<&str>,
+) -> Result<Command, String> {
+    if console != Console::N3ds {
+        return Err(format!("target {} can't run a package", console.name()));
+    }
+    if let Some(device) = device.filter(|name| *name != "azahar") {
+        return Err(format!(
+            "target 3ds runs packages in azahar only, not on {device}"
+        ));
+    }
+    let archive = artifact.archives.first().ok_or_else(|| {
+        format!(
+            "the 3ds artifact in {} has no archive to run",
+            artifact.directory.display()
+        )
+    })?;
+    let mut command = Command::new("bash");
+    command
+        .arg(source_root().join(AZAHAR_RUNNER))
+        .arg("--interactive")
+        .arg(archive)
+        .stdin(Stdio::null())
+        .stdout(Stdio::from(std::io::stderr()));
+    Ok(command)
+}
+
 pub struct ConsoleTarget {
     console: Console,
     descriptor: Descriptor,
@@ -514,15 +570,7 @@ impl Target for ConsoleTarget {
     }
 
     fn doctor(&self) -> Doctor {
-        let notes = missing(self.console, &Host);
-        if notes.is_empty() {
-            Doctor::ready()
-        } else {
-            Doctor {
-                available: false,
-                notes,
-            }
-        }
+        doctor(self.console, &Host)
     }
 
     fn configure(&self, _project: &ProjectJob) -> Result<BuildPlan, String> {
@@ -564,6 +612,17 @@ impl Target for ConsoleTarget {
                 absent.display()
             )),
             None => Ok(artifact),
+        }
+    }
+
+    fn run(&self, artifact: &Artifact, device: Option<&str>) -> Result<(), String> {
+        let status = run_command(self.console, artifact, device)?
+            .status()
+            .map_err(|e| format!("could not run {AZAHAR_RUNNER}: {e}"))?;
+        if status.success() {
+            Ok(())
+        } else {
+            Err(format!("{AZAHAR_RUNNER} failed ({status})"))
         }
     }
 }
