@@ -34,7 +34,7 @@ The host checks run on a normal computer and need no console SDK. Run them from 
 
 ```sh
 cargo fmt --check
-cargo build --workspace --all-targets --locked
+cargo check --workspace --all-targets --locked
 cargo test --workspace --locked
 cargo clippy --workspace --all-targets --locked -- -D warnings
 cargo run --locked -p ember-wasm2c-gen -- --check
@@ -136,9 +136,11 @@ The workflow `CI` is `.github/workflows/ci.yml`. It runs on pull requests to `ma
 | Job | Runs |
 |---|---|
 | `PR title` | Checks the pull request title is a Conventional Commit |
-| `Format` | `rustfmt --check` over the tracked `.rs` files except generated ones, without the engine |
+| `Cargo fmt` | `cargo fmt --check`, or `rustfmt --check` over the same files for a pull request from a fork |
 | `Shaders` | `tools/vita/shaders.sh --check` and `tools/wiiu/shaders.sh --check` |
-| `Host` | The [host checks](#host-checks), the per-shell feature runs, and the wasm2c import check |
+| `Cargo check` | `cargo check --workspace --all-targets` |
+| `Cargo test` | `cargo test --workspace`, each shell's tests with its features, and the wasm2c import check |
+| `Cargo clippy` | `cargo clippy --workspace --all-targets -D warnings` and each shell with its features |
 | `Console (3DS)`, `Console (PSP)`, `Console (Vita)`, `Console (Switch)`, `Console (Wii)`, `Console (GameCube)`, `Console (Wii U)` | A shell build in the console's SDK image |
 
 Host jobs use Rust 1.100.1. Console jobs use the nightly from `tools/consoles.sh`.
@@ -164,7 +166,7 @@ It needs what the console's build script needs (`DEVKITPRO`, `VITASDK`, or `PSPD
 
 ### Pull requests from forks
 
-Jobs that need the engine fetch it with deploy keys. A pull request from a fork gets no keys, so `PR title`, `Format`, and `Shaders` run, `Host` is skipped, and the console checks stay pending. Before merge, a maintainer runs CI for that commit from a branch in this repository.
+Jobs that need the engine fetch it with deploy keys. A pull request from a fork gets no keys, so `PR title`, `Cargo fmt`, and `Shaders` run, `Cargo check`, `Cargo test`, and `Cargo clippy` are skipped, and the console checks stay pending. Before merge, a maintainer runs CI for that commit from a branch in this repository.
 
 ### Updates
 

@@ -51,7 +51,7 @@ Run these from the repository root. They need the `engine/` submodule and no con
 
 ```sh
 cargo fmt --check
-cargo build --workspace --all-targets --locked
+cargo check --workspace --all-targets --locked
 cargo test --workspace --locked
 cargo clippy --workspace --all-targets --locked -- -D warnings
 cargo run --locked -p ember-wasm2c-gen -- --check

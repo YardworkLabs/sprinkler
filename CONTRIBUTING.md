@@ -41,7 +41,7 @@ The host checks need the `engine/` submodule and no console SDK. The full list, 
 
 ```sh
 cargo fmt --check
-cargo build --workspace --all-targets --locked
+cargo check --workspace --all-targets --locked
 cargo test --workspace --locked
 cargo clippy --workspace --all-targets --locked -- -D warnings
 cargo run --locked -p ember-wasm2c-gen -- --check
@@ -49,7 +49,7 @@ cargo run --locked -p ember-wasm2c-gen -- --check
 
 Use `cargo fmt --check`, never `cargo fmt --all`, which also formats the engine.
 
-CI runs these checks, plus a shell build for each console, on pull requests from branches in this repository. Fork pull requests get no deploy keys, so `Host` is skipped and the console checks stay pending. [Development](docs/development.md#ci) lists every job. Say in the pull request which console builds you ran, if any.
+CI runs these checks, plus a shell build for each console, on pull requests from branches in this repository. Fork pull requests get no deploy keys, so `Cargo check`, `Cargo test`, and `Cargo clippy` are skipped and the console checks stay pending. [Development](docs/development.md#ci) lists every job. Say in the pull request which console builds you ran, if any.
 
 ## Commit messages and PR titles
 

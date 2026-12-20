@@ -40,12 +40,20 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
   fmt:
-    name: Format
+    name: Cargo fmt
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
       - name: Checkout Source code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      # cargo fmt reads the workspace metadata, which needs the private engine.
+      - name: Checkout the engine
+        if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+        uses: ./.github/actions/engine
+        with:
+          backyard-key: ${{ secrets.BACKYARD_DEPLOY_KEY }}
+          twine-key: ${{ secrets.TWINE_DEPLOY_KEY }}
 
       - name: Install Rust Toolchain
         uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
@@ -53,9 +61,15 @@ jobs:
           toolchain: ${{ env.RUST_TOOLCHAIN }}
           components: rustfmt
 
-      # rustfmt rather than cargo fmt, which needs the private engine for its metadata. The generated imports.g.rs
-      # is included, not a module, so cargo fmt leaves it alone too.
+      # Without --all, which would also format the engine submodule.
+      - name: Run cargo fmt
+        if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+        run: cargo fmt --check
+
+      # Pull requests from forks get no deploy keys, so rustfmt checks the same files without the engine. The
+      # generated imports.g.rs is included, not a module, so cargo fmt leaves it alone too.
       - name: Run rustfmt
+        if: ${{ !(github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) }}
         run: git ls-files -z '*.rs' ':(exclude)*.g.rs' | xargs -0 rustfmt --check --edition 2024
 
   shaders:
@@ -85,8 +99,8 @@ jobs:
           tar -xJf "$cafeglsl/cafeglsl.tar.xz" -C "$cafeglsl"
           CAFEGLSL="$cafeglsl/cafeglsl-1.0.0-rc1-linux-x86_64/bin/glslcompiler" tools/wiiu/shaders.sh --check
 
-  host:
-    name: Host
+  check:
+    name: Cargo check
     # Pull requests from forks get no deploy keys, so they cannot check out the engine.
     if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-24.04
@@ -95,51 +109,83 @@ jobs:
       - name: Checkout Source code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - name: Checkout the engine
-        uses: ./.github/actions/engine
+      - name: Set up the engine and Rust
+        uses: ./.github/actions/rust
         with:
           backyard-key: ${{ secrets.BACKYARD_DEPLOY_KEY }}
           twine-key: ${{ secrets.TWINE_DEPLOY_KEY }}
-
-      - name: Install ALSA headers
-        run: |
-          sudo apt-get update -q
-          sudo apt-get install -y -q --no-install-recommends libasound2-dev pkg-config
-
-      - name: Install Rust Toolchain
-        uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
-        with:
           toolchain: ${{ env.RUST_TOOLCHAIN }}
-          components: clippy
+          components: ""
+          cache-key: check
 
-      - name: Cache Rust dependencies
-        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - name: Run cargo check
+        run: cargo check --workspace --all-targets --locked
+
+  test:
+    name: Cargo test
+    # Pull requests from forks get no deploy keys, so they cannot check out the engine.
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - name: Checkout Source code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up the engine and Rust
+        uses: ./.github/actions/rust
         with:
-          key: host
-          save-if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
-
-      - name: Run cargo build
-        run: cargo build --workspace --all-targets --locked
+          backyard-key: ${{ secrets.BACKYARD_DEPLOY_KEY }}
+          twine-key: ${{ secrets.TWINE_DEPLOY_KEY }}
+          toolchain: ${{ env.RUST_TOOLCHAIN }}
+          components: ""
+          cache-key: test
 
       - name: Run cargo test
         run: cargo test --workspace --locked --no-fail-fast
 
-      - name: Run cargo clippy
-        run: cargo clippy --workspace --all-targets --locked -- -D warnings
-
       # The workspace build leaves out the features that switch on most of each shell's code.
-      - name: Run cargo test and clippy of each shell with its features
+      - name: Run cargo test of each shell with its features
         run: |
           for shell in ember-3ds:render3d,box3d,replay ember-vita:render3d,box3d ember-psp:render3d,box3d \
             ember-wii:render3d,box3d ember-wiiu:render3d; do
             echo "::group::${shell%%:*} --features ${shell#*:}"
             cargo test --locked -p "${shell%%:*}" --features "${shell#*:}"
-            cargo clippy --locked -p "${shell%%:*}" --all-targets --features "${shell#*:}" -- -D warnings
             echo "::endgroup::"
           done
 
       - name: Check the Wii U wasm2c imports match the engine
         run: cargo run --locked -p ember-wasm2c-gen -- --check
+
+  clippy:
+    name: Cargo clippy
+    # Pull requests from forks get no deploy keys, so they cannot check out the engine.
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - name: Checkout Source code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up the engine and Rust
+        uses: ./.github/actions/rust
+        with:
+          backyard-key: ${{ secrets.BACKYARD_DEPLOY_KEY }}
+          twine-key: ${{ secrets.TWINE_DEPLOY_KEY }}
+          toolchain: ${{ env.RUST_TOOLCHAIN }}
+          components: clippy
+          cache-key: clippy
+
+      - name: Run cargo clippy
+        run: cargo clippy --workspace --all-targets --locked -- -D warnings
+
+      - name: Run cargo clippy of each shell with its features
+        run: |
+          for shell in ember-3ds:render3d,box3d,replay ember-vita:render3d,box3d ember-psp:render3d,box3d \
+            ember-wii:render3d,box3d ember-wiiu:render3d; do
+            echo "::group::${shell%%:*} --features ${shell#*:}"
+            cargo clippy --locked -p "${shell%%:*}" --all-targets --features "${shell#*:}" -- -D warnings
+            echo "::endgroup::"
+          done
 
   console:
     name: Console (${{ matrix.name }})

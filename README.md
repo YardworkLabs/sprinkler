@@ -71,7 +71,7 @@ Replace `3ds` with `psp`, `vita`, `wii`, `gamecube`, `wiiu`, or `switch`. [Build
 Run the host checks from the repository root:
 
 ```sh
-cargo build --workspace --all-targets --locked && cargo test --workspace --locked
+cargo check --workspace --all-targets --locked && cargo test --workspace --locked
 ```
 
 These run on a normal computer and need no console SDK. [Development](docs/development.md) lists every check.
