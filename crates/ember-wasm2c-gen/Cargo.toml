@@ -1,0 +1,12 @@
+[package]
+name = "ember-wasm2c-gen"
+description = "Generates ember-wasm2c's script imports from the engine's ABI IDL, as twine-gen.toml configures"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+serde.workspace = true
+toml.workspace = true
+twine-gen.workspace = true

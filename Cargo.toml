@@ -34,9 +34,12 @@ ember-host = { path = "crates/ember-host" }
 ember-mesh3d = { path = "crates/ember-mesh3d" }
 ember-quad2d = { path = "crates/ember-quad2d" }
 ember-wasm2c = { path = "crates/ember-wasm2c" }
+twine-gen = { path = "engine/twine/crates/twine-gen" }
 cc = "1"
 image = { version = "0.25", default-features = false, features = ["png", "jpeg", "webp"] }
 log = "0.4"
+serde = { version = "1", features = ["derive"] }
+toml = "1"
 
 # The Switch draws with wgpu's GL backend, which needs the engine's wgpu-hal (EGL linked statically).
 [patch.crates-io]
