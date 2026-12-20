@@ -33,7 +33,7 @@ tools/3ds/build-3dsx.sh --script /abs/Name.a --project path/Game.ember|Game.empr
              for test builds only
 
 Needs DEVKITPRO with devkitARM, libctru, citro2d and citro3d, and the tools/consoles.sh nightly with rust-src.
-EMBER_3DS_COOK gives --cook options when neither flag is passed, so ember package --platform 3ds cooks too. EMBER_3DS_TEXTURE_BUDGET_KIB, set for the build, caps resident image textures. EMBER sets the ember binary; EMBER_3DS_TITLE, EMBER_3DS_AUTHOR and EMBER_3DS_ICON (48x48 PNG) override the SMDH.
+EMBER_3DS_COOK gives --cook options when neither flag is passed, so ember package --target 3ds cooks too. EMBER_3DS_TEXTURE_BUDGET_KIB, set for the build, caps resident image textures. EMBER sets the ember binary; EMBER_3DS_TITLE, EMBER_3DS_AUTHOR and EMBER_3DS_ICON (48x48 PNG) override the SMDH.
 --cia needs makerom and bannertool in EMBER_3DS_TOOLS, $DEVKITPRO/tools/bin or PATH. ember package --target 3ds passes
 --cia, --replay, --memory, --heap and --linear from EMBER_3DS_CIA=1, EMBER_3DS_REPLAY=1, EMBER_3DS_MEMORY, EMBER_3DS_HEAP_MIB
 and EMBER_3DS_LINEAR_MIB.
