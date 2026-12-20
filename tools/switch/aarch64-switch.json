@@ -1,0 +1,34 @@
+{
+  "arch": "aarch64",
+  "os": "horizon",
+  "vendor": "nintendo",
+  "env": "newlib",
+  "llvm-target": "aarch64-unknown-none",
+  "data-layout": "e-m:e-p270:32:32-p271:32:32-p272:64:64-i8:8:32-i16:16:32-i64:64-i128:128-n32:64-S128-Fn32",
+  "features": "+v8a,+neon,+crypto,+crc",
+  "target-endian": "little",
+  "target-pointer-width": 64,
+  "target-c-int-width": 32,
+  "target-family": ["unix"],
+  "has-thread-local": true,
+  "tls-model": "emulated",
+  "max-atomic-width": 128,
+  "linker": "aarch64-none-elf-gcc",
+  "linker-flavor": "gnu-cc",
+  "exe-suffix": ".elf",
+  "executables": true,
+  "dynamic-linking": false,
+  "position-independent-executables": true,
+  "relro-level": "off",
+  "panic-strategy": "abort",
+  "stack-probes": { "kind": "inline" },
+  "crt-objects-fallback": "false",
+  "pre-link-args": {
+    "gnu-cc": ["-march=armv8-a+crc+crypto", "-mtune=cortex-a57", "-mtp=soft", "-fPIE"]
+  },
+  "post-link-args": {
+    "gnu-cc": ["-Wl,--start-group", "-lnx", "-lc", "-lm", "-lgcc", "-lsysbase", "-Wl,--end-group"]
+  },
+  "has-rpath": false,
+  "emit-debug-gdb-scripts": false
+}

@@ -1,0 +1,353 @@
+# What check-libc.sh compares between libnx's headers and the patched libc crate.
+#   int NAME[:C]            size, alignment and signedness of an integer type (C spelling after the colon)
+#   type NAME[:C] [FIELDS]  size and alignment of a type, and the offset of each field
+#   struct NAME [FIELDS]    the same for `struct NAME`
+#   const NAME[:u32]        the value of a constant (compared as a 32-bit unsigned value with :u32)
+#   init TYPE NAME          the bytes of an initializer constant
+# libnx has no struct ipv6_mreq or sockaddr_un, and newlib no PTHREAD_STACK_MIN, so those stay unchecked.
+
+int c_char:char
+int c_long:long
+int wchar_t
+int size_t
+int ssize_t
+int off_t
+int dev_t
+int ino_t
+int mode_t
+int nlink_t
+int uid_t
+int gid_t
+int pid_t
+int blksize_t
+int blkcnt_t
+int time_t
+int suseconds_t
+int clockid_t
+int socklen_t
+int sa_family_t
+int in_addr_t
+int in_port_t
+int nfds_t
+int pthread_key_t
+type pthread_t
+int clock_t
+int sigset_t
+type fd_set
+const FD_SETSIZE
+
+type pthread_attr_t
+type pthread_mutex_t
+type pthread_mutexattr_t
+type pthread_cond_t
+type pthread_condattr_t
+type pthread_rwlock_t
+type pthread_rwlockattr_t
+init pthread_mutex_t PTHREAD_MUTEX_INITIALIZER
+init pthread_cond_t PTHREAD_COND_INITIALIZER
+init pthread_rwlock_t PTHREAD_RWLOCK_INITIALIZER
+
+struct stat st_dev st_ino st_mode st_nlink st_uid st_gid st_rdev st_size st_atim st_mtim st_ctim st_blksize st_blocks
+struct timespec tv_sec tv_nsec
+struct timeval tv_sec tv_usec
+struct dirent d_ino d_type d_name
+struct sched_param sched_priority
+struct iovec iov_base iov_len
+struct tm tm_sec tm_min tm_hour tm_mday tm_mon tm_year tm_wday tm_yday tm_isdst
+
+struct sockaddr sa_len sa_family sa_data
+struct sockaddr_in sin_len sin_family sin_port sin_addr sin_zero
+struct sockaddr_in6 sin6_family sin6_port sin6_flowinfo sin6_addr sin6_scope_id
+struct sockaddr_storage ss_len ss_family
+struct in_addr s_addr
+struct in6_addr s6_addr
+struct ip_mreq imr_multiaddr imr_interface
+struct linger l_onoff l_linger
+struct addrinfo ai_flags ai_family ai_socktype ai_protocol ai_addrlen ai_canonname ai_addr ai_next
+struct hostent h_name h_aliases h_addrtype h_length h_addr_list
+struct pollfd fd events revents
+
+const EPERM
+const ENOENT
+const ESRCH
+const EINTR
+const EIO
+const ENXIO
+const E2BIG
+const ENOEXEC
+const EBADF
+const ECHILD
+const EAGAIN
+const EWOULDBLOCK
+const ENOMEM
+const EACCES
+const EFAULT
+const EBUSY
+const EEXIST
+const EXDEV
+const ENODEV
+const ENOTDIR
+const EISDIR
+const EINVAL
+const ENFILE
+const EMFILE
+const ENOTTY
+const ETXTBSY
+const EFBIG
+const ENOSPC
+const ESPIPE
+const EROFS
+const EMLINK
+const EPIPE
+const EDOM
+const ERANGE
+const EDEADLK
+const ENAMETOOLONG
+const ENOLCK
+const ENOSYS
+const ENOTEMPTY
+const ELOOP
+const ENOTSUP
+const EOPNOTSUPP
+const ECONNRESET
+const ENOBUFS
+const EAFNOSUPPORT
+const EPROTOTYPE
+const ENOTSOCK
+const ENOPROTOOPT
+const ECONNREFUSED
+const EADDRINUSE
+const ECONNABORTED
+const ENETUNREACH
+const ENETDOWN
+const ETIMEDOUT
+const EHOSTDOWN
+const EHOSTUNREACH
+const EINPROGRESS
+const EALREADY
+const EDESTADDRREQ
+const EMSGSIZE
+const EPROTONOSUPPORT
+const EADDRNOTAVAIL
+const ENETRESET
+const EISCONN
+const ENOTCONN
+const EDQUOT
+const ESTALE
+const EILSEQ
+const EOVERFLOW
+const ECANCELED
+
+const O_RDONLY
+const O_WRONLY
+const O_RDWR
+const O_ACCMODE
+const O_APPEND
+const O_CREAT
+const O_TRUNC
+const O_EXCL
+const O_SYNC
+const O_NONBLOCK
+const O_CLOEXEC
+const O_NOFOLLOW
+const O_DIRECTORY
+const F_DUPFD
+const F_GETFD
+const F_SETFD
+const F_GETFL
+const F_SETFL
+const F_DUPFD_CLOEXEC
+const FD_CLOEXEC
+const SEEK_SET
+const SEEK_CUR
+const SEEK_END
+const STDIN_FILENO
+const STDOUT_FILENO
+const STDERR_FILENO
+
+const S_IFMT
+const S_IFDIR
+const S_IFCHR
+const S_IFBLK
+const S_IFREG
+const S_IFLNK
+const S_IFSOCK
+const S_IFIFO
+const S_IRUSR
+const S_IWUSR
+const S_IXUSR
+const S_IRGRP
+const S_IWGRP
+const S_IXGRP
+const S_IROTH
+const S_IWOTH
+const S_IXOTH
+const S_ISUID
+const S_ISGID
+const S_ISVTX
+const DT_UNKNOWN
+const DT_FIFO
+const DT_CHR
+const DT_DIR
+const DT_BLK
+const DT_REG
+const DT_LNK
+const DT_SOCK
+
+const SIGHUP
+const SIGINT
+const SIGQUIT
+const SIGILL
+const SIGTRAP
+const SIGABRT
+const SIGFPE
+const SIGKILL
+const SIGBUS
+const SIGSEGV
+const SIGSYS
+const SIGPIPE
+const SIGALRM
+const SIGTERM
+const SIGUSR1
+const SIGUSR2
+const NSIG
+const SIG_SETMASK
+const SIG_BLOCK
+const SIG_UNBLOCK
+
+const CLOCK_REALTIME
+const CLOCK_MONOTONIC
+const TIMER_ABSTIME
+const _SC_PAGESIZE
+const _SC_NPROCESSORS_ONLN
+const _SC_NPROCESSORS_CONF
+const PTHREAD_MUTEX_NORMAL
+const PTHREAD_MUTEX_RECURSIVE
+const PTHREAD_MUTEX_ERRORCHECK
+const PTHREAD_CREATE_JOINABLE
+const PTHREAD_CREATE_DETACHED
+const SCHED_OTHER
+const SCHED_FIFO
+const SCHED_RR
+
+const AF_UNSPEC
+const AF_UNIX
+const AF_INET
+const AF_INET6
+const PF_INET
+const PF_INET6
+const SOCK_STREAM
+const SOCK_DGRAM
+const SOCK_RAW
+const SOCK_SEQPACKET
+const SOCK_CLOEXEC
+const SOCK_NONBLOCK
+const SOL_SOCKET
+const SOMAXCONN
+const SO_DEBUG
+const SO_ACCEPTCONN
+const SO_REUSEADDR
+const SO_KEEPALIVE
+const SO_DONTROUTE
+const SO_BROADCAST
+const SO_LINGER
+const SO_OOBINLINE
+const SO_REUSEPORT
+const SO_NOSIGPIPE
+const SO_SNDBUF
+const SO_RCVBUF
+const SO_SNDLOWAT
+const SO_RCVLOWAT
+const SO_SNDTIMEO
+const SO_RCVTIMEO
+const SO_ERROR
+const SO_TYPE
+const MSG_OOB
+const MSG_PEEK
+const MSG_DONTROUTE
+const MSG_EOR
+const MSG_TRUNC
+const MSG_CTRUNC
+const MSG_WAITALL
+const MSG_DONTWAIT
+const MSG_NOSIGNAL
+const MSG_CMSG_CLOEXEC
+const SHUT_RD
+const SHUT_WR
+const SHUT_RDWR
+const IPPROTO_IP
+const IPPROTO_ICMP
+const IPPROTO_TCP
+const IPPROTO_UDP
+const IPPROTO_IPV6
+const IP_TOS
+const IP_TTL
+const IP_HDRINCL
+const IP_MULTICAST_IF
+const IP_MULTICAST_TTL
+const IP_MULTICAST_LOOP
+const IP_ADD_MEMBERSHIP
+const IP_DROP_MEMBERSHIP
+const IPV6_UNICAST_HOPS
+const IPV6_MULTICAST_IF
+const IPV6_MULTICAST_HOPS
+const IPV6_MULTICAST_LOOP
+const IPV6_JOIN_GROUP
+const IPV6_LEAVE_GROUP
+const IPV6_V6ONLY
+const TCP_NODELAY
+const TCP_MAXSEG
+const TCP_KEEPIDLE
+const TCP_KEEPINTVL
+const TCP_KEEPCNT
+const INADDR_ANY
+const INADDR_BROADCAST
+const INET_ADDRSTRLEN
+const FIONBIO:u32
+const FIONREAD:u32
+const FIOCLEX:u32
+const FIONCLEX:u32
+const POLLIN
+const POLLPRI
+const POLLOUT
+const POLLERR
+const POLLHUP
+const POLLNVAL
+const POLLRDNORM
+const POLLRDBAND
+const POLLWRNORM
+const POLLWRBAND
+const AI_PASSIVE
+const AI_CANONNAME
+const AI_NUMERICHOST
+const AI_NUMERICSERV
+const AI_ADDRCONFIG
+const AI_ALL
+const AI_V4MAPPED
+const NI_MAXHOST
+const NI_MAXSERV
+const NI_NOFQDN
+const NI_NUMERICHOST
+const NI_NAMEREQD
+const NI_NUMERICSERV
+const NI_DGRAM
+const EAI_ADDRFAMILY
+const EAI_AGAIN
+const EAI_BADFLAGS
+const EAI_FAIL
+const EAI_FAMILY
+const EAI_MEMORY
+const EAI_NONAME
+const EAI_SERVICE
+const EAI_SOCKTYPE
+const EAI_NODATA
+const EAI_SYSTEM
+const EAI_BADHINTS
+const EAI_PROTOCOL
+const EAI_MAX
+const EAI_OVERFLOW
+const HOST_NOT_FOUND
+const TRY_AGAIN
+const NO_RECOVERY
+const NO_DATA
+const NO_ADDRESS

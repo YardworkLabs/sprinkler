@@ -1,0 +1,43 @@
+[workspace]
+resolver = "3"
+members = ["targets/3ds", "targets/psp", "targets/switch", "targets/vita", "targets/wii", "targets/wiiu", "crates/*"]
+exclude = ["engine"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+license = "MIT OR Apache-2.0"
+
+[profile.dev]
+debug = "line-tables-only"
+
+[profile.dev.package.ember-audio]
+opt-level = 2
+
+[workspace.dependencies]
+ember-abi = { path = "engine/crates/ember-abi" }
+ember-asset = { path = "engine/crates/ember-asset", default-features = false }
+ember-collision = { path = "engine/crates/ember-collision" }
+ember-core = { path = "engine/crates/ember-core" }
+ember-gfx = { path = "engine/crates/ember-gfx" }
+ember-pack = { path = "engine/crates/ember-pack" }
+ember-physics = { path = "engine/crates/ember-physics" }
+ember-platform = { path = "engine/crates/ember-platform" }
+ember-project = { path = "engine/crates/ember-project" }
+ember-render = { path = "engine/crates/ember-render" }
+ember-script = { path = "engine/crates/ember-script", default-features = false }
+ember-target = { path = "engine/crates/ember-target" }
+ember-text = { path = "engine/crates/ember-text" }
+ember-ui = { path = "engine/crates/ember-ui" }
+ember-3ds-texture = { path = "crates/ember-3ds-texture" }
+ember-host = { path = "crates/ember-host" }
+ember-mesh3d = { path = "crates/ember-mesh3d" }
+ember-quad2d = { path = "crates/ember-quad2d" }
+ember-wasm2c = { path = "crates/ember-wasm2c" }
+cc = "1"
+image = { version = "0.25", default-features = false, features = ["png", "jpeg", "webp"] }
+log = "0.4"
+
+# The Switch draws with wgpu's GL backend, which needs the engine's wgpu-hal (EGL linked statically).
+[patch.crates-io]
+wgpu-hal = { path = "engine/third_party/wgpu-hal" }

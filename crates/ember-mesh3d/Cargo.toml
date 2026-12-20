@@ -1,0 +1,10 @@
+[package]
+name = "ember-mesh3d"
+description = "The 3D render list as a console GPU draws it (camera, culled and sorted draws, the lights it has room for, CPU skinning) and the GPU mesh bookkeeping, for console shells without wgpu"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+ember-gfx.workspace = true
+log.workspace = true

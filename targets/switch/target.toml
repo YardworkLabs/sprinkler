@@ -1,0 +1,23 @@
+name = "switch"
+display-name = "Nintendo Switch"
+group = "console"
+official = false
+protocol = 1
+
+[engine]
+crate = "ember-switch"
+triple = "aarch64-switch"
+toolchain = "nightly-2026-12-15"
+build-std = ["std", "panic_abort"]
+features = ["linked"]
+
+[scripts]
+backend = "nativeaot-static"
+rid = "switch-arm64"
+
+[capabilities]
+render3d = true
+physics = true
+threads = true
+net = true
+script-backends = ["nativeaot-static"]

@@ -1,0 +1,62 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+Subject: [PATCH 3/3] Write a fragment program's colour to pa0
+
+---
+ src/backend/usse_codegen.cpp | 10 +++++++---
+ src/backend/usse_codegen.hpp |  1 +
+ 2 files changed, 8 insertions(+), 3 deletions(-)
+
+diff --git a/src/backend/usse_codegen.cpp b/src/backend/usse_codegen.cpp
+index ad14101..3dda9be 100644
+--- a/src/backend/usse_codegen.cpp
++++ b/src/backend/usse_codegen.cpp
+@@ -337,6 +337,10 @@ void UsseCodeGenerator::bind_scoped_symbol(const std::string& name, const Symbol
+     reg_allocator_.alias_symbol(name, binding);
+ }
+ 
++RegisterClass UsseCodeGenerator::output_bank() const {
++    return is_fragment_ ? RegisterClass::InputAttr : RegisterClass::Output;
++}
++
+ HardwareRegister UsseCodeGenerator::get_zero_hw_reg() {
+     if (!has_zero_reg_) {
+         // Allocate an even-aligned scalar pair at shader scope (never freed)
+@@ -2487,7 +2491,7 @@ void UsseCodeGenerator::assign_value_to_lvalue(
+         }
+     }
+ 
+-    emit_move_mapped(dst_cls, dst_base, dst_mask, lane_map, final_rhs, label + " write");
++    emit_move_mapped(dst_cls == RegisterClass::Output ? output_bank() : dst_cls, dst_base, dst_mask, lane_map, final_rhs, label + " write");
+ }
+ 
+ bool UsseCodeGenerator::generate(
+@@ -2845,7 +2849,7 @@ bool UsseCodeGenerator::generate(
+         const auto* out_sym = reg_allocator_.find_symbol(io.out_sym.name);
+         uint16_t out_reg = out_sym ? out_sym->base_register : io.out_sym.base_register;
+         uint8_t n = static_cast<uint8_t>(std::clamp<size_t>(io.temp_sym.type.component_count(), 1, 4));
+-        emit_move(RegisterClass::Output, out_reg, mask_for_count(n),
++        emit_move(output_bank(), out_reg, mask_for_count(n),
+                   binding_to_value(io.temp_sym), "inout store " + io.temp_sym.name);
+     }
+ 
+@@ -3226,7 +3230,7 @@ void UsseCodeGenerator::generate_return(const frontend::ReturnStmt* ret) {
+         }
+     }
+ 
+-    emit_move(RegisterClass::Output, base_out, mask_for_count(out_comps), res, "Shader output o" + std::to_string(base_out));
++    emit_move(output_bank(), base_out, mask_for_count(out_comps), res, "Shader output o" + std::to_string(base_out));
+     pop_scope();
+ }
+ 
+diff --git a/src/backend/usse_codegen.hpp b/src/backend/usse_codegen.hpp
+index 65eece4..ed36946 100644
+--- a/src/backend/usse_codegen.hpp
++++ b/src/backend/usse_codegen.hpp
+@@ -105,6 +105,7 @@ private:
+     uint8_t alloc_temp_regs(uint8_t count);
+     uint8_t alloc_temp_vec4();
+     ValueRef make_temp_vec4(uint8_t count = 4);
++    RegisterClass output_bank() const;
+     HardwareRegister get_zero_hw_reg();
+     ValueRef get_or_create_float_const(float val);
+     ValueRef make_const_scalar(float val);

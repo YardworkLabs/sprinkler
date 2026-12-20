@@ -1,0 +1,45 @@
+[package]
+name = "ember-3ds"
+description = "Ember on the Nintendo 3DS: libctru main loop, citro2d drawing of the 2D draw list, citro3d drawing of the 3D scene, HID input, NDSP audio, linked scripts"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[features]
+default = []
+animation-lz4 = ["ember-pack/blocks"]
+indexed-textures = ["seek-lz4"]
+seek-lz4 = ["ember-asset/seek-lz4", "ember-host/seek-lz4"]
+world = ["ember-script/world"]
+partition = ["world", "ember-script/partition", "ember-platform/partition"]
+components = ["ember-script/components"]
+nav = ["ember-script/nav"]
+box2d = ["ember-script/box2d"]
+box3d = ["ember-host/box3d", "ember-script/box3d"]
+net-http = ["ember-script/net"]
+net = ["net-http", "ember-script/websocket"]
+sync-transport = ["net-http", "ember-script/sync"]
+sync = ["net", "sync-transport"]
+render3d = ["dep:ember-mesh3d"]
+replay = []
+
+[dependencies]
+ember-3ds-texture.workspace = true
+ember-abi.workspace = true
+ember-asset.workspace = true
+ember-pack.workspace = true
+ember-core.workspace = true
+ember-host.workspace = true
+ember-platform.workspace = true
+ember-mesh3d = { workspace = true, optional = true }
+ember-quad2d.workspace = true
+ember-script.workspace = true
+ember-ui.workspace = true
+log.workspace = true
+
+[target.'cfg(target_os = "horizon")'.dependencies]
+ember-script = { workspace = true, features = ["linked"] }
+ember-audio = { path = "../../engine/crates/ember-audio", features = ["compact"] }
+
+[build-dependencies]
+cc.workspace = true

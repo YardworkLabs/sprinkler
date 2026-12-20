@@ -1,0 +1,544 @@
+diff -ruN a/src/unix/newlib/mod.rs b/src/unix/newlib/mod.rs
+--- a/src/unix/newlib/mod.rs
++++ b/src/unix/newlib/mod.rs
+@@ -1,7 +1,14 @@
+ use crate::prelude::*;
+ 
+-pub type blkcnt_t = i32;
+-pub type blksize_t = i32;
++cfg_if! {
++    if #[cfg(all(target_os = "horizon", target_arch = "aarch64"))] {
++        pub type blkcnt_t = i64;
++        pub type blksize_t = i64;
++    } else {
++        pub type blkcnt_t = i32;
++        pub type blksize_t = i32;
++    }
++}
+ 
+ cfg_if! {
+     if #[cfg(target_os = "rtems")] {
+@@ -12,7 +19,7 @@
+ }
+ 
+ cfg_if! {
+-    if #[cfg(any(target_os = "espidf", target_os = "vita"))] {
++    if #[cfg(any(target_os = "espidf", target_os = "vita", all(target_os = "horizon", target_arch = "aarch64")))] {
+         pub type dev_t = c_short;
+         pub type ino_t = c_ushort;
+         pub type off_t = c_long;
+@@ -48,7 +55,7 @@
+ }
+ 
+ cfg_if! {
+-    if #[cfg(target_os = "horizon")] {
++    if #[cfg(all(target_os = "horizon", not(target_arch = "aarch64")))] {
+         pub type sa_family_t = u16;
+     } else {
+         pub type sa_family_t = u8;
+@@ -57,8 +64,14 @@
+ 
+ pub type socklen_t = u32;
+ pub type speed_t = u32;
+-pub type suseconds_t = i32;
+ cfg_if! {
++    if #[cfg(all(target_os = "horizon", target_arch = "aarch64"))] {
++        pub type suseconds_t = c_long;
++    } else {
++        pub type suseconds_t = i32;
++    }
++}
++cfg_if! {
+     if #[cfg(target_os = "espidf")] {
+         pub type tcflag_t = u16;
+     } else {
+@@ -236,6 +249,7 @@
+         bits: [u32; 32],
+     }
+ 
++    #[cfg(not(all(target_os = "horizon", target_arch = "aarch64")))]
+     pub struct pthread_attr_t {
+         // Unverified
+         #[cfg(not(target_os = "espidf"))]
+@@ -258,6 +272,7 @@
+         pub detachstate: i32,
+     }
+ 
++    #[cfg(not(all(target_os = "horizon", target_arch = "aarch64")))]
+     pub struct pthread_rwlockattr_t {
+         // Unverified
+         __size: [u8; __SIZEOF_PTHREAD_RWLOCKATTR_T],
+@@ -277,6 +292,7 @@
+         ),
+         repr(align(8))
+     )]
++    #[cfg(not(all(target_os = "horizon", target_arch = "aarch64")))]
+     pub struct pthread_mutex_t {
+         // Unverified
+         size: [u8; crate::__SIZEOF_PTHREAD_MUTEX_T],
+@@ -296,6 +312,7 @@
+         ),
+         repr(align(8))
+     )]
++    #[cfg(not(all(target_os = "horizon", target_arch = "aarch64")))]
+     pub struct pthread_rwlock_t {
+         // Unverified
+         size: [u8; crate::__SIZEOF_PTHREAD_RWLOCK_T],
+@@ -323,18 +340,21 @@
+         )),
+         repr(align(8))
+     )]
++    #[cfg(not(all(target_os = "horizon", target_arch = "aarch64")))]
+     pub struct pthread_mutexattr_t {
+         // Unverified
+         size: [u8; crate::__SIZEOF_PTHREAD_MUTEXATTR_T],
+     }
+ 
+     #[repr(align(8))]
++    #[cfg(not(all(target_os = "horizon", target_arch = "aarch64")))]
+     pub struct pthread_cond_t {
+         // Unverified
+         size: [u8; crate::__SIZEOF_PTHREAD_COND_T],
+     }
+ 
+     #[repr(align(4))]
++    #[cfg(not(all(target_os = "horizon", target_arch = "aarch64")))]
+     pub struct pthread_condattr_t {
+         // Unverified
+         size: [u8; crate::__SIZEOF_PTHREAD_CONDATTR_T],
+@@ -372,12 +392,15 @@
+ }
+ 
+ // unverified constants
++#[cfg(not(all(target_os = "horizon", target_arch = "aarch64")))]
+ pub const PTHREAD_MUTEX_INITIALIZER: pthread_mutex_t = pthread_mutex_t {
+     size: [__PTHREAD_INITIALIZER_BYTE; __SIZEOF_PTHREAD_MUTEX_T],
+ };
++#[cfg(not(all(target_os = "horizon", target_arch = "aarch64")))]
+ pub const PTHREAD_COND_INITIALIZER: pthread_cond_t = pthread_cond_t {
+     size: [__PTHREAD_INITIALIZER_BYTE; __SIZEOF_PTHREAD_COND_T],
+ };
++#[cfg(not(all(target_os = "horizon", target_arch = "aarch64")))]
+ pub const PTHREAD_RWLOCK_INITIALIZER: pthread_rwlock_t = pthread_rwlock_t {
+     size: [__PTHREAD_INITIALIZER_BYTE; __SIZEOF_PTHREAD_RWLOCK_T],
+ };
+@@ -453,7 +476,7 @@
+     }
+ }
+ // intentionally not public, only used for fd_set
+-const ULONG_SIZE: usize = 32;
++const ULONG_SIZE: usize = size_of::<c_ulong>() * 8;
+ 
+ // Other constants
+ pub const EPERM: c_int = 1;
+@@ -578,7 +601,7 @@
+ 
+ pub const O_ACCMODE: c_int = 3;
+ cfg_if! {
+-    if #[cfg(any(target_os = "espidf", target_os = "rtems"))] {
++    if #[cfg(any(target_os = "espidf", target_os = "rtems", all(target_os = "horizon", target_arch = "aarch64")))] {
+         pub const O_CLOEXEC: c_int = 0x40000;
+     } else {
+         pub const O_CLOEXEC: c_int = 0x80000;
+@@ -624,7 +647,7 @@
+ cfg_if! {
+     if #[cfg(target_os = "espidf")] {
+         pub const PF_INET6: c_int = 10;
+-    } else if #[cfg(target_os = "rtems")] {
++    } else if #[cfg(any(target_os = "rtems", all(target_os = "horizon", target_arch = "aarch64")))] {
+         pub const PF_INET6: c_int = 28;
+     } else {
+         pub const PF_INET6: c_int = 23;
+@@ -679,7 +702,7 @@
+ pub const SO_SNDTIMEO: c_int = 0x1005;
+ pub const SO_RCVTIMEO: c_int = 0x1006;
+ cfg_if! {
+-    if #[cfg(target_os = "horizon")] {
++    if #[cfg(all(target_os = "horizon", not(target_arch = "aarch64")))] {
+         pub const SO_ERROR: c_int = 0x1009;
+     } else {
+         pub const SO_ERROR: c_int = 0x1007;
+@@ -688,7 +711,7 @@
+ pub const SO_TYPE: c_int = 0x1008;
+ 
+ cfg_if! {
+-    if #[cfg(target_os = "rtems")] {
++    if #[cfg(any(target_os = "rtems", all(target_os = "horizon", target_arch = "aarch64")))] {
+         pub const SOCK_CLOEXEC: c_int = 0x10000000;
+     } else {
+         pub const SOCK_CLOEXEC: c_int = O_CLOEXEC;
+@@ -717,7 +740,7 @@
+ pub const IFF_MULTICAST: c_int = 0x8000; // supports multicast
+ 
+ cfg_if! {
+-    if #[cfg(any(target_os = "vita", target_os = "rtems"))] {
++    if #[cfg(any(target_os = "vita", target_os = "rtems", all(target_os = "horizon", target_arch = "aarch64")))] {
+         pub const TCP_NODELAY: c_int = 1;
+         pub const TCP_MAXSEG: c_int = 2;
+     } else if #[cfg(target_os = "espidf")] {
+@@ -744,7 +767,7 @@
+ }
+ 
+ cfg_if! {
+-    if #[cfg(target_os = "horizon")] {
++    if #[cfg(all(target_os = "horizon", not(target_arch = "aarch64")))] {
+         pub const IP_TOS: c_int = 7;
+     } else if #[cfg(target_os = "espidf")] {
+         pub const IP_TOS: c_int = 1;
+@@ -753,7 +776,7 @@
+     }
+ }
+ cfg_if! {
+-    if #[cfg(any(target_os = "vita", target_os = "rtems"))] {
++    if #[cfg(any(target_os = "vita", target_os = "rtems", all(target_os = "horizon", target_arch = "aarch64")))] {
+         pub const IP_TTL: c_int = 4;
+     } else if #[cfg(target_os = "espidf")] {
+         pub const IP_TTL: c_int = 2;
+@@ -775,7 +798,7 @@
+ }
+ 
+ cfg_if! {
+-    if #[cfg(any(target_os = "vita", target_os = "rtems"))] {
++    if #[cfg(any(target_os = "vita", target_os = "rtems", all(target_os = "horizon", target_arch = "aarch64")))] {
+         pub const IP_ADD_MEMBERSHIP: c_int = 12;
+         pub const IP_DROP_MEMBERSHIP: c_int = 13;
+     } else if #[cfg(target_os = "espidf")] {
+@@ -810,7 +833,7 @@
+         pub const NO_DATA: c_int = 211;
+         pub const NO_RECOVERY: c_int = 212;
+         pub const TRY_AGAIN: c_int = 213;
+-    } else if #[cfg(target_os = "rtems")] {
++    } else if #[cfg(any(target_os = "rtems", all(target_os = "horizon", target_arch = "aarch64")))] {
+         pub const HOST_NOT_FOUND: c_int = 1;
+         pub const TRY_AGAIN: c_int = 2;
+         pub const NO_RECOVERY: c_int = 3;
+@@ -823,7 +846,7 @@
+     }
+ }
+ cfg_if! {
+-    if #[cfg(target_os = "rtems")] {
++    if #[cfg(any(target_os = "rtems", all(target_os = "horizon", target_arch = "aarch64")))] {
+         pub const NO_ADDRESS: c_int = NO_DATA;
+     } else {
+         pub const NO_ADDRESS: c_int = 2;
+@@ -837,7 +860,7 @@
+     if #[cfg(target_os = "espidf")] {
+         pub const AI_NUMERICSERV: c_int = 8;
+         pub const AI_ADDRCONFIG: c_int = 64;
+-    } else if #[cfg(target_os = "rtems")] {
++    } else if #[cfg(any(target_os = "rtems", all(target_os = "horizon", target_arch = "aarch64")))] {
+         pub const AI_NUMERICSERV: c_int = 0x00000008;
+         pub const AI_ADDRCONFIG: c_int = 0x00000400;
+     } else {
+@@ -852,7 +875,7 @@
+ pub const NI_NUMERICHOST: c_int = 2;
+ pub const NI_NAMEREQD: c_int = 4;
+ cfg_if! {
+-    if #[cfg(any(target_os = "espidf", target_os = "rtems"))] {
++    if #[cfg(any(target_os = "espidf", target_os = "rtems", all(target_os = "horizon", target_arch = "aarch64")))] {
+         pub const NI_NUMERICSERV: c_int = 8;
+         pub const NI_DGRAM: c_int = 16;
+     } else {
+@@ -868,7 +891,7 @@
+         pub const EAI_MEMORY: c_int = 203;
+         pub const EAI_NONAME: c_int = 200;
+         pub const EAI_SOCKTYPE: c_int = 10;
+-    } else if #[cfg(target_os = "rtems")] {
++    } else if #[cfg(any(target_os = "rtems", all(target_os = "horizon", target_arch = "aarch64")))] {
+         pub const EAI_FAMILY: c_int = 5;
+         pub const EAI_MEMORY: c_int = 6;
+         pub const EAI_NONAME: c_int = 8;
+@@ -1027,6 +1050,9 @@
+     if #[cfg(target_os = "espidf")] {
+         mod espidf;
+         pub use self::espidf::*;
++    } else if #[cfg(all(target_os = "horizon", target_arch = "aarch64"))] {
++        mod switch;
++        pub use self::switch::*;
+     } else if #[cfg(target_os = "horizon")] {
+         mod horizon;
+         pub use self::horizon::*;
+diff -ruN a/src/unix/newlib/switch/mod.rs b/src/unix/newlib/switch/mod.rs
+--- a/src/unix/newlib/switch/mod.rs
++++ b/src/unix/newlib/switch/mod.rs
+@@ -0,0 +1,280 @@
++//! AArch64 Nintendo Switch definitions for libnx and devkitA64's newlib.
++//!
++//! The socket types follow libnx's FreeBSD-style headers: `sa_family_t` is a byte and `sockaddr`,
++//! `sockaddr_in` and `sockaddr_storage` start with a length byte. libnx's `sockaddr_in6` has no length byte.
++//! `tools/switch/check-libc.sh` in Ember compares these layouts with the headers.
++
++use crate::prelude::*;
++
++pub type wchar_t = c_uint;
++
++pub type u_char = c_uchar;
++pub type u_short = c_ushort;
++pub type u_int = c_uint;
++pub type u_long = c_ulong;
++pub type clock_t = c_ulong;
++pub type caddr_t = *mut c_char;
++pub type sigset_t = c_ulong;
++
++s! {
++    pub struct hostent {
++        pub h_name: *mut c_char,
++        pub h_aliases: *mut *mut c_char,
++        pub h_addrtype: c_int,
++        pub h_length: c_int,
++        pub h_addr_list: *mut *mut c_char,
++    }
++
++    pub struct pollfd {
++        pub fd: c_int,
++        pub events: c_short,
++        pub revents: c_short,
++    }
++
++    pub struct sockaddr {
++        pub sa_len: u8,
++        pub sa_family: crate::sa_family_t,
++        pub sa_data: [c_char; 14],
++    }
++
++    pub struct sockaddr_storage {
++        pub ss_len: u8,
++        pub ss_family: crate::sa_family_t,
++        __ss_pad1: Padding<[c_char; 6]>,
++        __ss_align: i64,
++        __ss_pad2: Padding<[c_char; 112]>,
++    }
++
++    pub struct sockaddr_in {
++        pub sin_len: u8,
++        pub sin_family: crate::sa_family_t,
++        pub sin_port: crate::in_port_t,
++        pub sin_addr: crate::in_addr,
++        pub sin_zero: [c_char; 8],
++    }
++
++    pub struct sockaddr_in6 {
++        pub sin6_family: crate::sa_family_t,
++        pub sin6_port: crate::in_port_t,
++        pub sin6_flowinfo: u32,
++        pub sin6_addr: crate::in6_addr,
++        pub sin6_scope_id: u32,
++    }
++
++    // libnx has no AF_UNIX sockets; this is the FreeBSD layout std needs to build.
++    pub struct sockaddr_un {
++        pub sun_len: u8,
++        pub sun_family: crate::sa_family_t,
++        pub sun_path: [c_char; 104],
++    }
++
++    pub struct sched_param {
++        pub sched_priority: c_int,
++    }
++
++    pub struct pthread_attr_t {
++        stackaddr: *mut c_void,
++        stacksize: c_int,
++        schedparam: sched_param,
++        detachstate: c_int,
++    }
++
++    pub struct pthread_mutex_t {
++        kind: c_int,
++        lock: u32,
++        counter: u32,
++    }
++
++    pub struct pthread_mutexattr_t {
++        kind: c_int,
++    }
++
++    pub struct pthread_cond_t {
++        clock_id: crate::clockid_t,
++        cond: u32,
++    }
++
++    pub struct pthread_condattr_t {
++        clock_id: crate::clockid_t,
++    }
++
++    pub struct pthread_rwlock_t {
++        lock: u32,
++        cond_r: u32,
++        cond_w: u32,
++        cnt: u32,
++    }
++
++    pub struct pthread_rwlockattr_t {
++        __size: [u8; 0],
++    }
++}
++
++pub const PTHREAD_MUTEX_INITIALIZER: pthread_mutex_t = pthread_mutex_t {
++    kind: crate::PTHREAD_MUTEX_NORMAL,
++    lock: 0,
++    counter: 0,
++};
++pub const PTHREAD_COND_INITIALIZER: pthread_cond_t = pthread_cond_t {
++    clock_id: crate::CLOCK_REALTIME,
++    cond: 0,
++};
++pub const PTHREAD_RWLOCK_INITIALIZER: pthread_rwlock_t = pthread_rwlock_t {
++    lock: 0,
++    cond_r: 0,
++    cond_w: 0,
++    cnt: 0,
++};
++pub const PTHREAD_CREATE_DETACHED: c_int = 0;
++pub const PTHREAD_CREATE_JOINABLE: c_int = 1;
++// libnx stacks are whole pages.
++pub const PTHREAD_STACK_MIN: size_t = 0x1000;
++
++pub const O_NOFOLLOW: c_int = 0x100000;
++pub const O_DIRECTORY: c_int = 0x200000;
++
++pub const SIGHUP: c_int = 1;
++pub const SIGINT: c_int = 2;
++pub const SIGQUIT: c_int = 3;
++pub const SIGILL: c_int = 4;
++pub const SIGTRAP: c_int = 5;
++pub const SIGABRT: c_int = 6;
++pub const SIGFPE: c_int = 8;
++pub const SIGKILL: c_int = 9;
++pub const SIGBUS: c_int = 10;
++pub const SIGSEGV: c_int = 11;
++pub const SIGSYS: c_int = 12;
++pub const SIGPIPE: c_int = 13;
++pub const SIGALRM: c_int = 14;
++pub const SIGTERM: c_int = 15;
++pub const SIGUSR1: c_int = 30;
++pub const SIGUSR2: c_int = 31;
++pub const NSIG: c_int = 32;
++pub const SIG_SETMASK: c_int = 0;
++pub const SIG_BLOCK: c_int = 1;
++pub const SIG_UNBLOCK: c_int = 2;
++
++pub const TIMER_ABSTIME: c_int = 4;
++
++pub const AF_UNIX: c_int = 1;
++pub const AF_INET6: c_int = 28;
++pub const SOCK_RAW: c_int = 3;
++pub const SOCK_SEQPACKET: c_int = 5;
++pub const SOCK_NONBLOCK: c_int = 0x20000000;
++pub const SOL_SOCKET: c_int = 0xffff;
++pub const SOMAXCONN: c_int = 128;
++
++pub const MSG_OOB: c_int = 0x1;
++pub const MSG_PEEK: c_int = 0x2;
++pub const MSG_DONTROUTE: c_int = 0x4;
++pub const MSG_EOR: c_int = 0x8;
++pub const MSG_TRUNC: c_int = 0x10;
++pub const MSG_CTRUNC: c_int = 0x20;
++pub const MSG_WAITALL: c_int = 0x40;
++pub const MSG_DONTWAIT: c_int = 0x80;
++pub const MSG_NOSIGNAL: c_int = 0x20000;
++pub const MSG_CMSG_CLOEXEC: c_int = 0x40000;
++
++pub const IP_HDRINCL: c_int = 2;
++
++pub const POLLIN: c_short = 0x1;
++pub const POLLPRI: c_short = 0x2;
++pub const POLLOUT: c_short = 0x4;
++pub const POLLERR: c_short = 0x8;
++pub const POLLHUP: c_short = 0x10;
++pub const POLLNVAL: c_short = 0x20;
++pub const POLLRDNORM: c_short = 0x40;
++pub const POLLRDBAND: c_short = 0x80;
++pub const POLLWRNORM: c_short = POLLOUT;
++pub const POLLWRBAND: c_short = 0x100;
++
++pub const AI_ALL: c_int = 0x100;
++pub const AI_V4MAPPED: c_int = 0x800;
++
++pub const EAI_ADDRFAMILY: c_int = 1;
++pub const EAI_AGAIN: c_int = 2;
++pub const EAI_BADFLAGS: c_int = 3;
++pub const EAI_FAIL: c_int = 4;
++pub const EAI_NODATA: c_int = 7;
++pub const EAI_SERVICE: c_int = 9;
++pub const EAI_SYSTEM: c_int = 11;
++pub const EAI_BADHINTS: c_int = 12;
++pub const EAI_PROTOCOL: c_int = 13;
++pub const EAI_OVERFLOW: c_int = 14;
++pub const EAI_MAX: c_int = 15;
++
++pub const FIONBIO: c_ulong = 0x8004667e;
++pub const FIONREAD: c_ulong = 0x4004667f;
++
++pub const RTLD_DEFAULT: *mut c_void = ptr::null_mut();
++
++pub const SCHED_OTHER: c_int = 0;
++pub const SCHED_FIFO: c_int = 1;
++pub const SCHED_RR: c_int = 2;
++
++// Horizon has no processes to wait for.
++f! {
++    pub const safe fn WIFSTOPPED(_status: c_int) -> bool {
++        false
++    }
++
++    pub const safe fn WSTOPSIG(_status: c_int) -> c_int {
++        0
++    }
++
++    pub const safe fn WIFCONTINUED(_status: c_int) -> bool {
++        true
++    }
++
++    pub const safe fn WIFSIGNALED(_status: c_int) -> bool {
++        false
++    }
++
++    pub const safe fn WTERMSIG(_status: c_int) -> c_int {
++        0
++    }
++
++    pub const safe fn WIFEXITED(_status: c_int) -> bool {
++        true
++    }
++
++    pub const safe fn WEXITSTATUS(_status: c_int) -> c_int {
++        0
++    }
++
++    pub const safe fn WCOREDUMP(_status: c_int) -> bool {
++        false
++    }
++}
++
++extern "C" {
++    pub fn pthread_create(
++        native: *mut crate::pthread_t,
++        attr: *const crate::pthread_attr_t,
++        f: extern "C" fn(_: *mut c_void) -> *mut c_void,
++        value: *mut c_void,
++    ) -> c_int;
++
++    pub fn pthread_attr_getschedparam(
++        attr: *const crate::pthread_attr_t,
++        param: *mut sched_param,
++    ) -> c_int;
++
++    pub fn pthread_attr_setschedparam(
++        attr: *mut crate::pthread_attr_t,
++        param: *const sched_param,
++    ) -> c_int;
++
++    pub fn pthread_condattr_getclock(
++        attr: *const crate::pthread_condattr_t,
++        clock_id: *mut crate::clockid_t,
++    ) -> c_int;
++
++    pub fn pthread_condattr_setclock(
++        attr: *mut crate::pthread_condattr_t,
++        clock_id: crate::clockid_t,
++    ) -> c_int;
++
++    // Not in libnx: Ember's Switch shim provides it on top of randomGet.
++    pub fn getrandom(buf: *mut c_void, buflen: size_t, flags: c_uint) -> ssize_t;
++}

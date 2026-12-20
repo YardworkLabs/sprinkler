@@ -1,0 +1,4 @@
+* text=auto eol=lf
+
+*.gxp binary
+*.gsh binary

@@ -1,0 +1,24 @@
+name = "wiiu"
+display-name = "Wii U"
+group = "console"
+official = false
+protocol = 1
+
+[engine]
+crate = "ember-wiiu"
+triple = "ppc-wiiu"
+toolchain = "nightly-2026-12-15"
+build-std = ["std", "panic_abort"]
+features = ["linked"]
+
+[scripts]
+backend = "wasm2c"
+rid = "wiiu-ppc"
+
+[capabilities]
+render3d = true
+physics = true
+threads = false
+net = false
+max-texture-size = 2048
+script-backends = ["wasm2c"]

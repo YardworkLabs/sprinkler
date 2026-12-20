@@ -1,0 +1,9 @@
+[package]
+name = "ember-target-console"
+description = "The target programs of the unofficial console targets: each serves the ember target protocol and packages through the console's tools/ build script"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+ember-target.workspace = true

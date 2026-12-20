@@ -1,0 +1,34 @@
+[package]
+name = "ember-psp"
+description = "Ember on the PSP: sceGu drawing of the 2D draw list, controls and audio output, linked scripts"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[features]
+default = []
+world = ["ember-script/world"]
+partition = ["world", "ember-script/partition", "ember-platform/partition"]
+components = ["ember-script/components"]
+nav = ["ember-script/nav"]
+box2d = ["ember-script/box2d"]
+box3d = ["ember-host/box3d", "ember-script/box3d"]
+render3d = ["dep:ember-mesh3d"]
+
+[dependencies]
+ember-core.workspace = true
+ember-host.workspace = true
+ember-mesh3d = { workspace = true, optional = true }
+ember-platform.workspace = true
+ember-quad2d.workspace = true
+ember-script.workspace = true
+ember-text.workspace = true
+ember-ui.workspace = true
+log.workspace = true
+
+[target.'cfg(all(target_os = "vita", target_arch = "mips"))'.dependencies]
+ember-script = { workspace = true, features = ["linked"] }
+ember-audio = { path = "../../engine/crates/ember-audio", features = ["compact"] }
+
+[build-dependencies]
+cc.workspace = true

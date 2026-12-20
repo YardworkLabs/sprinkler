@@ -1,0 +1,24 @@
+name = "gamecube"
+display-name = "GameCube"
+group = "console"
+official = false
+protocol = 1
+
+[engine]
+crate = "ember-wii"
+triple = "ppc-gc"
+toolchain = "nightly-2026-12-15"
+build-std = ["std", "panic_abort"]
+features = ["linked"]
+
+[scripts]
+backend = "nativeaot-static"
+rid = "gc-ppc"
+
+[capabilities]
+render3d = true
+physics = true
+threads = false
+net = false
+max-texture-size = 1024
+script-backends = ["nativeaot-static"]

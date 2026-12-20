@@ -1,0 +1,33 @@
+root = true
+
+[*]
+charset = utf-8
+end_of_line = lf
+insert_final_newline = true
+trim_trailing_whitespace = true
+
+[*.{rs,toml,py,swift}]
+indent_style = space
+indent_size = 4
+
+[*.{yml,yaml,json}]
+indent_style = space
+indent_size = 2
+
+[{*.sh,targets/*/ember-target-*}]
+indent_style = space
+indent_size = 2
+
+[tools/vita/shaders.sh]
+indent_style = tab
+
+[*.{c,h,cg,vert,frag,pica}]
+indent_style = tab
+
+[targets/switch/shim/*.c]
+indent_style = space
+indent_size = 4
+
+[*.patch]
+insert_final_newline = false
+trim_trailing_whitespace = false

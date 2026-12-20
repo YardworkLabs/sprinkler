@@ -1,0 +1,55 @@
+--- a/src/unix/newlib/mod.rs
++++ b/src/unix/newlib/mod.rs
+@@ -93,10 +93,7 @@
+ 
+         pub ai_canonname: *mut c_char,
+ 
+-        #[cfg(not(any(
+-            target_os = "espidf",
+-            all(target_arch = "powerpc", target_vendor = "nintendo")
+-        )))]
++        #[cfg(not(target_os = "espidf"))]
+         pub ai_addr: *mut sockaddr,
+ 
+         pub ai_next: *mut addrinfo,
+@@ -940,7 +937,6 @@
+     pub fn rand() -> c_int;
+     pub fn srand(seed: c_uint);
+ 
+-    #[cfg(not(all(target_arch = "powerpc", target_vendor = "nintendo")))]
+     #[cfg_attr(target_os = "espidf", link_name = "lwip_bind")]
+     pub fn bind(fd: c_int, addr: *const sockaddr, len: socklen_t) -> c_int;
+     pub fn clock_settime(clock_id: crate::clockid_t, tp: *const crate::timespec) -> c_int;
+@@ -949,7 +945,6 @@
+     #[cfg_attr(target_os = "espidf", link_name = "lwip_close")]
+     pub fn closesocket(sockfd: c_int) -> c_int;
+     pub fn ioctl(fd: c_int, request: c_ulong, ...) -> c_int;
+-    #[cfg(not(all(target_arch = "powerpc", target_vendor = "nintendo")))]
+     #[cfg_attr(target_os = "espidf", link_name = "lwip_recvfrom")]
+     pub fn recvfrom(
+         fd: c_int,
+@@ -959,7 +954,6 @@
+         addr: *mut sockaddr,
+         addr_len: *mut socklen_t,
+     ) -> isize;
+-    #[cfg(not(all(target_arch = "powerpc", target_vendor = "nintendo")))]
+     pub fn getnameinfo(
+         sa: *const sockaddr,
+         salen: socklen_t,
+@@ -1040,3 +1034,16 @@
+         compile_error!("unsupported target");
+     }
+ }
++
++// devkitPPC's newlib declares no sockets, but std::net needs the declarations to build. wut defines them (nsysnet);
++// nothing links them unless a program uses std::net.
++extern "C" {
++    pub fn socket(domain: c_int, ty: c_int, protocol: c_int) -> c_int;
++    pub fn connect(socket: c_int, address: *const sockaddr, len: socklen_t) -> c_int;
++    pub fn accept(socket: c_int, address: *mut sockaddr, address_len: *mut socklen_t) -> c_int;
++    pub fn getsockname(socket: c_int, address: *mut sockaddr, address_len: *mut socklen_t) -> c_int;
++    pub fn getpeername(socket: c_int, address: *mut sockaddr, address_len: *mut socklen_t) -> c_int;
++    pub fn sendto(socket: c_int, buf: *const c_void, len: usize, flags: c_int, addr: *const sockaddr, addrlen: socklen_t) -> isize;
++    pub fn getaddrinfo(node: *const c_char, service: *const c_char, hints: *const addrinfo, res: *mut *mut addrinfo) -> c_int;
++    pub fn freeaddrinfo(res: *mut addrinfo);
++}

@@ -1,0 +1,22 @@
+[package]
+name = "ember-host"
+description = "The runtime a device shell builds on: the shell supplies input, presenting, assets, storage, audio output and drawing, and the engine owns the main loop"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[features]
+default = []
+box3d = ["dep:ember-physics", "dep:ember-collision"]
+seek-lz4 = ["ember-asset/seek-lz4"]
+
+[dependencies]
+ember-asset.workspace = true
+ember-audio = { path = "../../engine/crates/ember-audio" }
+ember-collision = { workspace = true, optional = true }
+ember-core.workspace = true
+ember-physics = { workspace = true, optional = true }
+ember-platform.workspace = true
+ember-project.workspace = true
+ember-script.workspace = true
+log.workspace = true

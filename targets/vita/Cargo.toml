@@ -1,0 +1,36 @@
+[package]
+name = "ember-vita"
+description = "Ember on the PS Vita: GXM drawing of the 2D draw list and the 3D scene, controls, touch and audio output, linked scripts"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[features]
+default = []
+world = ["ember-script/world"]
+partition = ["world", "ember-script/partition", "ember-platform/partition"]
+components = ["ember-script/components"]
+nav = ["ember-script/nav"]
+box2d = ["ember-script/box2d"]
+box3d = ["ember-host/box3d", "ember-script/box3d"]
+net-http = ["ember-script/net"]
+net = ["net-http", "ember-script/websocket"]
+sync-transport = ["net-http", "ember-script/sync"]
+sync = ["net", "sync-transport"]
+render3d = ["dep:ember-mesh3d"]
+
+[dependencies]
+ember-core.workspace = true
+ember-host.workspace = true
+ember-mesh3d = { workspace = true, optional = true }
+ember-platform.workspace = true
+ember-quad2d.workspace = true
+ember-script.workspace = true
+ember-ui.workspace = true
+log.workspace = true
+
+[target.'cfg(target_os = "vita")'.dependencies]
+ember-script = { workspace = true, features = ["linked"] }
+
+[build-dependencies]
+cc.workspace = true

@@ -1,0 +1,128 @@
+#define PI 3.14159265
+#define EPSILON 0.000001
+
+#define ADD_LIGHT(W, ON) \
+	if (u_scene[0].w > ON) { \
+		float4 l = float4(u_lights[W].xyz, 1.0); \
+		if (u_lights[W].w >= 0.0) { \
+			float4 q; \
+			l.xyz = u_lights[W].xyz - vView; \
+			q.x = length(l.xyz); \
+			l.xyz = l.xyz / max(q.x, EPSILON); \
+			q.y = 1.0 / max(exp2(u_lights[W + 1].w * log2(max(q.x, EPSILON))), 0.01); \
+			if (u_lights[W].w > 0.0) { \
+				q.z = q.x / u_lights[W].w; \
+				q.z = saturate(1.0 - q.z * q.z * q.z * q.z); \
+				q.y = q.y * q.z * q.z; \
+			} \
+			q.w = saturate(dot(-l.xyz, u_lights[W + 2].xyz) + u_lights[W + 2].w); \
+			l.w = q.y * q.w * q.w * (3.0 - 2.0 * q.w); \
+		} \
+		float4 g = float4(normalize(l.xyz + v.xyz), saturate(dot(n.xyz, v.xyz))); \
+		float4 d = float4(saturate(dot(n.xyz, l.xyz)), saturate(dot(n.xyz, g.xyz)), saturate(dot(v.xyz, g.xyz)), 0.0); \
+		g.x = d.x * sqrt(n.w + (1.0 - n.w) * g.w * g.w); \
+		g.y = g.w * sqrt(n.w + (1.0 - n.w) * d.x * d.x); \
+		g.z = d.y * d.y * (n.w - 1.0) + 1.0; \
+		d.w = 0.5 / max(g.x + g.y, EPSILON) * n.w / (PI * g.z * g.z); \
+		d.y = exp2((-5.55473 * d.z - 6.98316) * d.z); \
+		g.xyz = (d.x * l.w) * u_lights[W + 1].rgb; \
+		ds = ds + g.xyz * ((f0.xyz * (1.0 - d.y) + d.y) * d.w); \
+		color = color + g.xyz * (0.96 * (1.0 - d.y)); \
+	}
+
+float4 main(
+	float2 vTexcoord : TEXCOORD0,
+	float3 vView : TEXCOORD1,
+	float3 vNormal : TEXCOORD2,
+	float4 vColor : TEXCOORD3,
+	uniform sampler2D u_texture,
+	uniform float4 u_lights[24],
+	uniform float4 u_scene[3],
+	uniform float4 u_material[3]) : COLOR
+{
+	float4 base = vColor * tex2D(u_texture, vTexcoord);
+	if (base.a < u_material[1].y)
+		discard;
+	float3 color = base.rgb + u_material[0].rgb;
+	if (u_material[1].z > 0.5) {
+		float4 n = float4(normalize(vNormal), 0.0);
+		if (u_material[2].x > 0.5)
+			n.xyz = -n.xyz;
+		float4 v = float4(normalize(-vView), 0.0);
+		if (u_scene[1].w > 0.5)
+			v.xyz = float3(0.0, 0.0, 1.0);
+		float4 f0 = float4(lerp(float3(0.04, 0.04, 0.04), base.rgb, u_material[0].w), max(u_material[1].x, 0.0525));
+		{
+			float4 r = f0.w * float4(-1.0, -0.0275, -0.572, 0.022) + float4(1.0, 0.0425, 1.04, -0.04);
+			float2 ab = float2(-1.04, 1.04) * (min(r.x * r.x, exp2(-9.28 * saturate(dot(n.xyz, v.xyz)))) * r.x + r.y) + r.zw;
+			n.w = f0.w * f0.w;
+			n.w = n.w * n.w;
+			v.w = ab.x + ab.y;
+			f0.w = 0.04 * ab.x + ab.y;
+		}
+		color = float3(0.0, 0.0, 0.0);
+		float3 ds = float3(0.0, 0.0, 0.0);
+		ADD_LIGHT(0, 0.5)
+		ADD_LIGHT(3, 1.5)
+		ADD_LIGHT(6, 2.5)
+		ADD_LIGHT(9, 3.5)
+		ADD_LIGHT(12, 4.5)
+		ADD_LIGHT(15, 5.5)
+		ADD_LIGHT(18, 6.5)
+		ADD_LIGHT(21, 7.5)
+		{
+			float2 m;
+			m.x = 1.0 - v.w;
+			m.y = f0.w * 0.0857143 / (1.0 - m.x * 0.0857143);
+			color = color + lerp(u_scene[1].rgb, u_scene[0].rgb, 0.5 * dot(n.xyz, u_scene[2].xyz) + 0.5) * (1.0 - f0.w - m.y * m.x);
+		}
+		ds = ds * (1.0 + f0.xyz * (1.0 / v.w - 1.0));
+		color = color * base.rgb * ((1.0 - u_material[0].w) / PI) + ds + u_material[0].rgb;
+	}
+#if TONE_MAP
+	if (u_material[1].w > 0.5) {
+		color = color * u_scene[2].w;
+#if TONE_MAP == 1
+		color = color / 0.6;
+		float3 t = float3(0.59719, 0.07600, 0.02840) * color.x;
+		t = t + float3(0.35458, 0.90834, 0.13383) * color.y;
+		t = t + float3(0.04823, 0.01566, 0.83777) * color.z;
+		t = (t * (t + 0.0245786) - 0.000090537) / (t * (0.983729 * t + 0.4329510) + 0.238081);
+		color = float3(1.60475, -0.10208, -0.00327) * t.x;
+		color = color + float3(-0.53108, 1.10813, -0.07276) * t.y;
+		color = saturate(color + float3(-0.07367, -0.00605, 1.07602) * t.z);
+#elif TONE_MAP == 2
+		float3 t;
+		t.x = min(color.r, min(color.g, color.b));
+		if (t.x < 0.08)
+			t.x = t.x - 6.25 * t.x * t.x;
+		else
+			t.x = 0.04;
+		color = color - t.x;
+		t.y = max(color.r, max(color.g, color.b));
+		if (t.y >= 0.76) {
+			t.z = 1.0 - 0.0576 / (t.y - 0.52);
+			color = color * (t.z / t.y);
+			color = lerp(color, float3(t.z, t.z, t.z), 1.0 - 1.0 / (0.15 * (t.y - t.z) + 1.0));
+		}
+#elif TONE_MAP == 3
+		float3 t = float3(0.842479062253094, 0.0423282422610123, 0.0423756549057051) * color.x;
+		t = t + float3(0.0784335999999992, 0.878468636469772, 0.0784336) * color.y;
+		t = t + float3(0.0792237451477643, 0.0791661274605434, 0.879142973793104) * color.z;
+		t = clamp(log2(max(t, float3(1e-10, 1e-10, 1e-10))), -12.47393, 4.026069);
+		t = (t + 12.47393) / (4.026069 + 12.47393);
+		t = (((((15.5 * t - 40.14) * t + 31.96) * t - 6.868) * t + 0.4298) * t + 0.1191) * t - 0.00232;
+		color = float3(1.19687900512017, -0.0528968517574562, -0.0529716355144438) * t.x;
+		color = color + float3(-0.0980208811401368, 1.15190312990417, -0.0980434501171241) * t.y;
+		color = color + float3(-0.0990297440797205, -0.0989611768448433, 1.15107367264116) * t.z;
+		color = saturate(exp2(2.2 * log2(max(color, float3(1e-10, 1e-10, 1e-10)))));
+#endif
+	}
+#endif
+	float3 c = saturate(color);
+	float3 encoded = lerp(c * 12.92, 1.055 * exp2(log2(max(c, float3(1e-10, 1e-10, 1e-10))) / 2.4) - 0.055, step(float3(0.0031308, 0.0031308, 0.0031308), c));
+	float a = 1.0;
+	if (u_material[2].y > 0.5)
+		a = saturate(base.a);
+	return float4(encoded, a);
+}

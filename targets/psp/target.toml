@@ -1,0 +1,23 @@
+name = "psp"
+display-name = "PSP"
+group = "console"
+official = false
+protocol = 1
+
+[engine]
+crate = "ember-psp"
+triple = "mipsel-psp-o32"
+toolchain = "nightly-2026-12-15"
+build-std = ["std", "panic_abort"]
+
+[scripts]
+backend = "nativeaot-static"
+rid = "psp-mips"
+
+[capabilities]
+render3d = true
+physics = true
+threads = false
+net = false
+max-texture-size = 512
+script-backends = ["nativeaot-static"]

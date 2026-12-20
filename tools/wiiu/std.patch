@@ -1,0 +1,10 @@
+--- a/std/src/sys/thread/unix.rs
++++ b/std/src/sys/thread/unix.rs
+@@ -168,6 +168,7 @@
+             target_os = "cygwin",
+             target_os = "redox",
+             target_os = "wasi",
++            target_os = "horizon",
+         ) => {
+             #[allow(unused_assignments)]
+             #[allow(unused_mut)]

@@ -1,0 +1,33 @@
+[package]
+name = "ember-wiiu"
+description = "Ember on the Wii U: GX2 drawing of the 2D draw list and the 3D scene, controls, touch and AX audio under ProcUI, linked wasm2c scripts"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+ember-core.workspace = true
+ember-host.workspace = true
+ember-mesh3d = { workspace = true, optional = true }
+ember-platform.workspace = true
+ember-quad2d.workspace = true
+ember-script.workspace = true
+ember-ui.workspace = true
+log.workspace = true
+
+[target.'cfg(target_arch = "powerpc")'.dependencies]
+ember-wasm2c = { workspace = true, optional = true }
+
+[features]
+default = []
+linked = ["ember-script/linked", "dep:ember-wasm2c"]
+world = ["ember-script/world"]
+partition = ["world", "ember-script/partition", "ember-platform/partition"]
+components = ["ember-script/components"]
+nav = ["ember-script/nav"]
+box2d = ["ember-script/box2d"]
+box3d = ["ember-host/box3d", "ember-script/box3d"]
+render3d = ["dep:ember-mesh3d"]
+
+[build-dependencies]
+cc.workspace = true

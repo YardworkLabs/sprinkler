@@ -1,0 +1,14 @@
+--- a/build.rs
++++ b/build.rs
+@@ -196,6 +196,11 @@
+         perlasm_format: "linux32",
+     },
+     AsmTarget {
++        oss: &["horizon"],
++        arch: AARCH64,
++        perlasm_format: "linux64",
++    },
++    AsmTarget {
+         oss: APPLE_ABI,
+         arch: AARCH64,
+         perlasm_format: "ios64",

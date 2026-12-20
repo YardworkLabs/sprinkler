@@ -1,0 +1,17 @@
+--- a/Cargo.toml
++++ b/Cargo.toml
+@@ -88,3 +88,4 @@
+ 
+ # See comments in `library/windows-sys/Cargo.toml` for why this is patched
+ windows-sys = { path = 'windows-sys' }
++libc = { path = '../libc' }
+--- a/std/src/sys/thread/unix.rs
++++ b/std/src/sys/thread/unix.rs
+@@ -168,6 +168,7 @@
+             target_os = "cygwin",
+             target_os = "redox",
+             target_os = "wasi",
++            all(target_os = "horizon", target_arch = "aarch64"),
+         ) => {
+             #[allow(unused_assignments)]
+             #[allow(unused_mut)]

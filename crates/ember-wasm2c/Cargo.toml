@@ -1,0 +1,11 @@
+[package]
+name = "ember-wasm2c"
+description = "The engine side of a C# script compiled to C by wasm2c for the Wii U: its imports over the host table, and WASI"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+ember-abi.workspace = true
+ember-script = { workspace = true, features = ["wasm2c"] }
+log.workspace = true

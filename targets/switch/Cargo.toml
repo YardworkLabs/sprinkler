@@ -1,0 +1,50 @@
+[package]
+name = "ember-switch"
+description = "Ember on the Nintendo Switch: libnx main loop, the wgpu renderer on Mesa's OpenGL, pad and touch input, audout audio, linked C# scripts"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[features]
+default = []
+world = ["ember-script/world"]
+partition = ["world", "ember-script/partition", "ember-platform/partition"]
+components = ["ember-script/components"]
+nav = ["ember-script/nav"]
+box2d = ["ember-script/box2d"]
+box3d = ["ember-host/box3d", "ember-script/box3d"]
+net-http = ["ember-script/net"]
+net = ["net-http", "ember-script/websocket"]
+sync-transport = ["net-http", "ember-script/sync"]
+sync = ["net", "sync-transport"]
+cloth = ["ember-script/cloth", "ember-render/cloth"]
+cortao = ["ember-render/cortao"]
+ssr = ["ember-render/ssr"]
+dynamic-gi = ["ember-render/dynamic-gi"]
+area-lights = ["ember-render/area-lights", "ember-script/area-lights"]
+fbx = ["ember-asset/fbx"]
+pmx = ["ember-asset/pmx"]
+obj = ["ember-asset/obj"]
+# The game's C# script archive, named by EMBER_LINKED_SCRIPT. Lumen needs POSIX that newlib
+# lacks, so JavaScript games do not run on the Switch.
+linked = ["ember-script/linked"]
+
+[dependencies]
+ember-asset.workspace = true
+ember-audio = { path = "../../engine/crates/ember-audio" }
+ember-core.workspace = true
+ember-host.workspace = true
+ember-platform.workspace = true
+ember-project.workspace = true
+ember-render.workspace = true
+ember-script.workspace = true
+log.workspace = true
+
+# getrandom has no Switch backend: ring draws through 0.2, the rest through 0.3 and 0.4, which
+# build with `--cfg getrandom_backend="custom"` (tools/switch/build-nro.sh).
+[target.'cfg(all(target_os = "horizon", target_arch = "aarch64"))'.dependencies]
+getrandom = { version = "0.2", features = ["custom"] }
+getrandom03 = { package = "getrandom", version = "0.3" }
+
+[build-dependencies]
+cc.workspace = true

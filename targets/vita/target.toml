@@ -1,0 +1,23 @@
+name = "vita"
+display-name = "PS Vita"
+group = "console"
+official = false
+protocol = 1
+
+[engine]
+crate = "ember-vita"
+triple = "armv7-sony-vita-newlibeabihf"
+toolchain = "nightly-2026-12-15"
+build-std = ["std", "panic_abort"]
+
+[scripts]
+backend = "nativeaot-static"
+rid = "vita-arm"
+
+[capabilities]
+render3d = true
+physics = true
+threads = false
+net = true
+max-texture-size = 2048
+script-backends = ["nativeaot-static"]

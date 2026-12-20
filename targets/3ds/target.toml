@@ -1,0 +1,23 @@
+name = "3ds"
+display-name = "Nintendo 3DS"
+group = "console"
+official = false
+protocol = 1
+
+[engine]
+crate = "ember-3ds"
+triple = "armv6k-nintendo-3ds"
+toolchain = "nightly-2026-12-15"
+build-std = ["std", "panic_abort"]
+
+[scripts]
+backend = "nativeaot-static"
+rid = "horizon-arm"
+
+[capabilities]
+render3d = true
+physics = true
+threads = false
+net = true
+max-texture-size = 1024
+script-backends = ["nativeaot-static"]

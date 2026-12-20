@@ -1,0 +1,22 @@
+void main(
+	float3 aPosition,
+	float3 aNormal,
+	float2 aTexcoord,
+	float4 aColor,
+	uniform float4 u_projection[4],
+	uniform float4 u_draw[9],
+	out float4 vPosition : POSITION,
+	out float2 vTexcoord : TEXCOORD0,
+	out float3 vView : TEXCOORD1,
+	out float3 vNormal : TEXCOORD2,
+	out float4 vColor : TEXCOORD3)
+{
+	float4 p = u_draw[0] * aPosition.x + u_draw[1] * aPosition.y + u_draw[2] * aPosition.z + u_draw[3];
+	vView = p.xyz;
+	vNormal = u_draw[4].xyz * aNormal.x + u_draw[5].xyz * aNormal.y + u_draw[6].xyz * aNormal.z;
+	vTexcoord = aTexcoord * u_draw[8].xy;
+	float3 c = aColor.rgb;
+	float3 decoded = lerp(c / 12.92, pow((c + 0.055) / 1.055, float3(2.4, 2.4, 2.4)), step(float3(0.04045, 0.04045, 0.04045), c));
+	vColor = u_draw[7] * lerp(float4(1.0, 1.0, 1.0, 1.0), float4(decoded, aColor.a), u_draw[8].z);
+	vPosition = u_projection[0] * p.x + u_projection[1] * p.y + u_projection[2] * p.z + u_projection[3];
+}

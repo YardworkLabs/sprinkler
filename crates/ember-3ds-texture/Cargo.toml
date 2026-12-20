@@ -1,0 +1,17 @@
+[package]
+name = "ember-3ds-texture"
+description = "Nintendo 3DS GPU textures: the PICA200 texel formats and tile order, and the cooked texture files ember-3ds-cook writes and the 3DS shell uploads as they are"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[features]
+cook = ["dep:image", "ember-pack/write-blocks"]
+
+[dependencies]
+ember-pack = { workspace = true, features = ["blocks"] }
+image = { workspace = true, optional = true }
+
+[[bin]]
+name = "ember-3ds-cook"
+required-features = ["cook"]
