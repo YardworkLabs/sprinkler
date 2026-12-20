@@ -37,7 +37,10 @@ impl Assets {
             #[cfg(feature = "seek-lz4")]
             Assets::BlockDir(root, blocks) => {
                 log::info!("assets: {}", root.display());
-                Arc::new(FsSource::over(ember_asset::AssetRoots::with_block_files([root], blocks)))
+                Arc::new(FsSource::over(ember_asset::AssetRoots::with_block_files(
+                    [root],
+                    blocks,
+                )))
             }
             Assets::Pack([]) => {
                 log::warn!("no pack in this build: the game has no assets");
@@ -121,7 +124,14 @@ pub fn run<H: Host + ?Sized, G: Game>(host: &mut H, load: impl FnOnce() -> GameR
     let exit = match play(host, load) {
         Ok(exit) => {
             if let Exit::Quit { frames } | Exit::Closed { frames } = exit {
-                log::info!("exited after {frames} frames{}", if exit.by_game() { "" } else { ", closed by the system" });
+                log::info!(
+                    "exited after {frames} frames{}",
+                    if exit.by_game() {
+                        ""
+                    } else {
+                        ", closed by the system"
+                    }
+                );
             }
             exit
         }
@@ -134,7 +144,10 @@ pub fn run<H: Host + ?Sized, G: Game>(host: &mut H, load: impl FnOnce() -> GameR
     exit
 }
 
-fn play<H: Host + ?Sized, G: Game>(host: &mut H, load: impl FnOnce() -> GameResult<G>) -> GameResult<Exit> {
+fn play<H: Host + ?Sized, G: Game>(
+    host: &mut H,
+    load: impl FnOnce() -> GameResult<G>,
+) -> GameResult<Exit> {
     let assets = host.assets()?.open();
     let project = project(&*assets);
     let mut config = project.config;
@@ -145,16 +158,24 @@ fn play<H: Host + ?Sized, G: Game>(host: &mut H, load: impl FnOnce() -> GameResu
     let mut engine = Engine::new();
     engine.services.insert(Loader::new(assets));
     if let Some(dir) = host.storage_dir(&project.name) {
-        engine.services.insert(StorageSettings::in_dir(dir).with_lock(host.storage_lock()));
+        engine
+            .services
+            .insert(StorageSettings::in_dir(dir).with_lock(host.storage_lock()));
     }
     if let Some(threads) = host.decode_threads() {
         engine.services.insert(DecodeWorkers::new(threads));
     }
     if let Some((width, height)) = host.second_screen() {
-        engine.services.insert(SecondScreen { size: ember_gfx::Vec2::new(width as f32, height as f32), ..SecondScreen::default() });
+        engine.services.insert(SecondScreen {
+            size: ember_gfx::Vec2::new(width as f32, height as f32),
+            ..SecondScreen::default()
+        });
     }
     #[cfg(feature = "box3d")]
-    install_physics(&mut engine, project.physics.unwrap_or(host.default_physics()));
+    install_physics(
+        &mut engine,
+        project.physics.unwrap_or(host.default_physics()),
+    );
     let playing = start_audio(host, &mut engine);
     let mut frame_loop = FrameLoop::new(engine, config, host.clock());
     let (width, height) = host.size();
@@ -164,11 +185,15 @@ fn play<H: Host + ?Sized, G: Game>(host: &mut H, load: impl FnOnce() -> GameResu
     let mut timing = Timing::default();
     let exit = loop {
         if !host.running() {
-            break Exit::Closed { frames: frame_loop.frames() };
+            break Exit::Closed {
+                frames: frame_loop.frames(),
+            };
         }
         let started = Instant::now();
         host.poll(&mut |event| frame_loop.push(event));
-        let outcome = frame_loop.frame(&mut game, |engine, frame| host.render(engine, frame).map(|()| None))?;
+        let outcome = frame_loop.frame(&mut game, |engine, frame| {
+            host.render(engine, frame).map(|()| None)
+        })?;
         timing.add(started.elapsed().saturating_sub(host.waited()));
         host.present();
         let frames = frame_loop.frames();
@@ -190,7 +215,12 @@ fn play<H: Host + ?Sized, G: Game>(host: &mut H, load: impl FnOnce() -> GameResu
 
 fn start_audio<H: Host + ?Sized>(host: &mut H, engine: &mut Engine) -> Option<Playing> {
     let config = host.audio_config();
-    let audio = Audio::new(AudioConfig { backend: BackendRequest::External { sample_rate: host.sample_rate() }, ..config });
+    let audio = Audio::new(AudioConfig {
+        backend: BackendRequest::External {
+            sample_rate: host.sample_rate(),
+        },
+        ..config
+    });
     let Some(renderer) = audio.renderer() else {
         engine.services.insert(audio);
         return None;
@@ -202,7 +232,10 @@ fn start_audio<H: Host + ?Sized>(host: &mut H, engine: &mut Engine) -> Option<Pl
         }
         Err(reason) => {
             log::warn!("audio: {reason}, so the game is silent");
-            engine.services.insert(Audio::new(AudioConfig { backend: BackendRequest::Null, ..config }));
+            engine.services.insert(Audio::new(AudioConfig {
+                backend: BackendRequest::Null,
+                ..config
+            }));
             None
         }
     }
@@ -212,7 +245,9 @@ fn start_audio<H: Host + ?Sized>(host: &mut H, engine: &mut Engine) -> Option<Pl
 pub fn install_physics(engine: &mut Engine, physics: PhysicsBackend) {
     if physics == PhysicsBackend::Box3d {
         ember_physics::register();
-        engine.services.insert(ember_collision::CollisionBackend::Box3d);
+        engine
+            .services
+            .insert(ember_collision::CollisionBackend::Box3d);
     }
 }
 
@@ -241,7 +276,13 @@ impl std::fmt::Display for Timing {
     fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
         let ms = |d: Duration| d.as_secs_f64() * 1000.0;
         let mean = self.total / self.frames.max(1);
-        write!(f, "frame time: mean {:.2} ms, max {:.2} ms over {} frames", ms(mean), ms(self.slowest), self.frames)
+        write!(
+            f,
+            "frame time: mean {:.2} ms, max {:.2} ms over {} frames",
+            ms(mean),
+            ms(self.slowest),
+            self.frames
+        )
     }
 }
 
@@ -252,30 +293,64 @@ pub struct Project {
 }
 
 pub fn project(assets: &dyn Source) -> Project {
-    let parsed = assets.read(PROJECT_ASSET).map_err(|e| e.to_string()).and_then(|bytes| {
-        let text = std::str::from_utf8(&bytes).map_err(|e| e.to_string())?;
-        ember_project::parse(text).map_err(|e| e.to_string())
-    });
+    let parsed = assets
+        .read(PROJECT_ASSET)
+        .map_err(|e| e.to_string())
+        .and_then(|bytes| {
+            let text = std::str::from_utf8(&bytes).map_err(|e| e.to_string())?;
+            ember_project::parse(text).map_err(|e| e.to_string())
+        });
     match parsed {
         Ok(project) => {
-            let name = project.project.id.clone().unwrap_or_else(|| project.project.name.clone());
+            let name = project
+                .project
+                .id
+                .clone()
+                .unwrap_or_else(|| project.project.name.clone());
             let physics = project.engine.physics;
-            Project { name, physics, config: LoopConfig::from_project_file(project) }
+            Project {
+                name,
+                physics,
+                config: LoopConfig::from_project_file(project),
+            }
         }
         Err(e) => {
             log::warn!("{PROJECT_ASSET}: {e}");
-            Project { name: String::new(), config: LoopConfig::default(), physics: None }
+            Project {
+                name: String::new(),
+                config: LoopConfig::default(),
+                physics: None,
+            }
         }
     }
 }
 
 pub fn storage_dir(root: impl AsRef<Path>, name: &str) -> PathBuf {
-    let folder: String = name.chars().map(|c| if c.is_ascii_alphanumeric() || "._-".contains(c) { c } else { '_' }).collect();
-    root.as_ref().join(if folder.chars().all(|c| c == '.') { "ember".into() } else { folder })
+    let folder: String = name
+        .chars()
+        .map(|c| {
+            if c.is_ascii_alphanumeric() || "._-".contains(c) {
+                c
+            } else {
+                '_'
+            }
+        })
+        .collect();
+    root.as_ref().join(if folder.chars().all(|c| c == '.') {
+        "ember".into()
+    } else {
+        folder
+    })
 }
 
 pub fn frame_limit(variable: &str, value: Option<&str>) -> GameResult<Option<u64>> {
-    value.map(|frames| frames.parse().map_err(|_| format!("{variable}={frames} is not a frame count").into())).transpose()
+    value
+        .map(|frames| {
+            frames
+                .parse()
+                .map_err(|_| format!("{variable}={frames} is not a frame count").into())
+        })
+        .transpose()
 }
 
 struct LineLog {
@@ -291,7 +366,11 @@ impl Log for LineLog {
         if !self.enabled(record.metadata()) {
             return;
         }
-        let line = if record.target() == "script" { record.args().to_string() } else { format!("{}: {}", record.target(), record.args()) };
+        let line = if record.target() == "script" {
+            record.args().to_string()
+        } else {
+            format!("{}: {}", record.target(), record.args())
+        };
         (self.write)(&line);
     }
 

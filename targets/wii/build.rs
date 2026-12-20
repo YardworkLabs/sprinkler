@@ -1,3 +1,5 @@
+// Without the skip, rustfmt would rewrite this file inside the engine submodule.
+#[rustfmt::skip]
 #[path = "../../engine/crates/ember-script/linkargs.rs"]
 mod linkargs;
 
@@ -6,7 +8,12 @@ use std::path::{Path, PathBuf};
 const KNOBS: [(&str, &str, [u32; 2], u32); 3] = [
     ("EMBER_WII_STACK_KB", "EWII_STACK_KB", [1024, 256], 1),
     ("EMBER_WII_FIFO_KB", "EWII_FIFO_KB", [256, 64], 64),
-    ("EMBER_WII_RUNTIME_KB", "EWII_RUNTIME_KB", [8192, 6144], 5120),
+    (
+        "EMBER_WII_RUNTIME_KB",
+        "EWII_RUNTIME_KB",
+        [8192, 6144],
+        5120,
+    ),
 ];
 
 fn main() {
@@ -29,15 +36,31 @@ fn main() {
     };
     let gamecube = std::env::var("CARGO_CFG_TARGET_ABI").as_deref() == Ok("gamecube");
     let render3d = std::env::var_os("CARGO_FEATURE_RENDER3D").is_some();
-    let (machine, specs, libs) = if gamecube { ("-mogc", "ogc.specs", "cube") } else { ("-mrvl", "rvl.specs", "wii") };
+    let (machine, specs, libs) = if gamecube {
+        ("-mogc", "ogc.specs", "cube")
+    } else {
+        ("-mrvl", "rvl.specs", "wii")
+    };
     let libogc = devkitpro.join("libogc");
-    println!("cargo::rustc-link-arg=-specs={}", libogc.join("share").join(specs).display());
-    println!("cargo::rustc-link-search=native={}", libogc.join("lib").join(libs).display());
+    println!(
+        "cargo::rustc-link-arg=-specs={}",
+        libogc.join("share").join(specs).display()
+    );
+    println!(
+        "cargo::rustc-link-search=native={}",
+        libogc.join("lib").join(libs).display()
+    );
     let out = PathBuf::from(std::env::var_os("OUT_DIR").unwrap());
-    let pack = match std::env::var_os("EMBER_WII_PACK").filter(|p| !p.is_empty()).map(PathBuf::from) {
+    let pack = match std::env::var_os("EMBER_WII_PACK")
+        .filter(|p| !p.is_empty())
+        .map(PathBuf::from)
+    {
         Some(pack) if pack.is_absolute() && pack.is_file() => pack,
         Some(pack) => {
-            println!("cargo::error=EMBER_WII_PACK={} is not an absolute path to a pack file", pack.display());
+            println!(
+                "cargo::error=EMBER_WII_PACK={} is not an absolute path to a pack file",
+                pack.display()
+            );
             return;
         }
         None => {
@@ -50,7 +73,9 @@ fn main() {
     };
     println!("cargo::rerun-if-changed={}", pack.display());
     println!("cargo::rustc-env=EMBER_WII_PACK_FILE={}", pack.display());
-    let bin = std::env::var_os("DEVKITPPC").map_or_else(|| devkitpro.join("devkitPPC"), PathBuf::from).join("bin");
+    let bin = std::env::var_os("DEVKITPPC")
+        .map_or_else(|| devkitpro.join("devkitPPC"), PathBuf::from)
+        .join("bin");
     let mut knobs = Vec::new();
     for (env, define, defaults, min) in KNOBS {
         println!("cargo::rerun-if-env-changed={env}");
@@ -74,7 +99,15 @@ fn main() {
             .ranlib(bin.join("powerpc-eabi-ranlib"))
             .file(file)
             .include(libogc.join("include"))
-            .flags([machine, "-mcpu=750", "-meabi", "-mhard-float", "-O2", "-ffunction-sections", "-fdata-sections"])
+            .flags([
+                machine,
+                "-mcpu=750",
+                "-meabi",
+                "-mhard-float",
+                "-O2",
+                "-ffunction-sections",
+                "-fdata-sections",
+            ])
             .pic(false)
             .warnings(true)
             .flag("-Wno-cast-function-type");
@@ -91,7 +124,10 @@ fn main() {
         shim.file("shim/render3d.c");
     }
     shim.compile("emberwii");
-    build("shim/std.c").flag("-Wno-builtin-declaration-mismatch").cargo_metadata(false).compile("emberwii_std");
+    build("shim/std.c")
+        .flag("-Wno-builtin-declaration-mismatch")
+        .cargo_metadata(false)
+        .compile("emberwii_std");
     println!("cargo::rustc-link-search=native={}", out.display());
     println!("cargo::rustc-link-lib=static:+whole-archive=emberwii_std");
     println!("cargo::rustc-link-arg=-Wl,--wrap=__syscall_thread_create");
@@ -115,7 +151,10 @@ fn main() {
     };
     println!("cargo::rerun-if-changed={}", script.library.display());
     println!("cargo::rerun-if-changed={}", script.linkargs.display());
-    print!("{}", linkargs::directives(&script.items, false, Some("rustc-link-arg-bins")));
+    print!(
+        "{}",
+        linkargs::directives(&script.items, false, Some("rustc-link-arg-bins"))
+    );
     for flag in linkargs::engine_flags(&target) {
         println!("cargo::rustc-link-arg-bins={flag}");
     }
@@ -123,7 +162,10 @@ fn main() {
 
 fn rerun_if_any_changed(dir: &Path) {
     println!("cargo::rerun-if-changed={}", dir.display());
-    let mut entries: Vec<PathBuf> = std::fs::read_dir(dir).unwrap().map(|e| e.unwrap().path()).collect();
+    let mut entries: Vec<PathBuf> = std::fs::read_dir(dir)
+        .unwrap()
+        .map(|e| e.unwrap().path())
+        .collect();
     entries.sort();
     for path in entries {
         if path.is_dir() {

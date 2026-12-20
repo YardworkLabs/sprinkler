@@ -4,7 +4,11 @@ ember_wasm2c::link!();
 #[cfg(target_arch = "powerpc")]
 fn main() {
     #[cfg(feature = "linked")]
-    ember_wiiu::run(|| Ok(ember_script::ScriptModule::load_linked(ember_script::linked_exports())?));
+    ember_wiiu::run(|| {
+        Ok(ember_script::ScriptModule::load_linked(
+            ember_script::linked_exports(),
+        )?)
+    });
     #[cfg(not(feature = "linked"))]
     ember_wiiu::run(|| Err("no script is linked into this build".into()));
 }

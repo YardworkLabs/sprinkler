@@ -1,7 +1,11 @@
 #[cfg(libogc)]
 fn main() {
     #[cfg(feature = "linked")]
-    ember_wii::run(|| Ok(ember_script::ScriptModule::load_linked(ember_script::linked_exports())?));
+    ember_wii::run(|| {
+        Ok(ember_script::ScriptModule::load_linked(
+            ember_script::linked_exports(),
+        )?)
+    });
     #[cfg(not(feature = "linked"))]
     ember_wii::run(|| Err("no script is linked into this build".into()));
 }

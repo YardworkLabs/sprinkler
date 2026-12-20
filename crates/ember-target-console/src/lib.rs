@@ -1,7 +1,9 @@
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode, Stdio};
 
-use ember_target::{Artifact, BuildPlan, Descriptor, Doctor, PackFormat, PackageJob, ProjectJob, Target};
+use ember_target::{
+    Artifact, BuildPlan, Descriptor, Doctor, PackFormat, PackageJob, ProjectJob, Target,
+};
 
 pub const LINKED_SCRIPT_ENV: &str = "EMBER_LINKED_SCRIPT";
 pub const CONSOLE_NIGHTLY: &str = "nightly-2026-12-15";
@@ -28,8 +30,15 @@ pub enum Output {
 #[derive(Debug, PartialEq, Eq)]
 pub enum Requirement {
     Env(&'static str),
-    File { root: &'static str, default: Option<&'static str>, path: &'static str },
-    Tools { dirs: &'static [(&'static str, Option<&'static str>, &'static str)], tools: &'static [&'static str] },
+    File {
+        root: &'static str,
+        default: Option<&'static str>,
+        path: &'static str,
+    },
+    Tools {
+        dirs: &'static [(&'static str, Option<&'static str>, &'static str)],
+        tools: &'static [&'static str],
+    },
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -44,7 +53,15 @@ const DEVKITPPC_BIN: (&str, Option<&str>, &str) = ("DEVKITPPC", None, "bin");
 const DEVKITA64_BIN: (&str, Option<&str>, &str) = ("DEVKITA64", None, "bin");
 
 impl Console {
-    pub const ALL: [Console; 7] = [Console::Psp, Console::Vita, Console::N3ds, Console::Wii, Console::Gamecube, Console::Wiiu, Console::Switch];
+    pub const ALL: [Console; 7] = [
+        Console::Psp,
+        Console::Vita,
+        Console::N3ds,
+        Console::Wii,
+        Console::Gamecube,
+        Console::Wiiu,
+        Console::Switch,
+    ];
 
     pub fn name(self) -> &'static str {
         match self {
@@ -71,7 +88,8 @@ impl Console {
     }
 
     pub fn descriptor(self) -> Descriptor {
-        Descriptor::parse(self.descriptor_text()).unwrap_or_else(|e| panic!("targets/{}/target.toml: {e}", self.name()))
+        Descriptor::parse(self.descriptor_text())
+            .unwrap_or_else(|e| panic!("targets/{}/target.toml: {e}", self.name()))
     }
 
     pub fn build_script(self) -> &'static str {
@@ -110,43 +128,107 @@ impl Console {
                 Requirement::Env("PSPDEV"),
                 Requirement::Tools {
                     dirs: &[("PSP_O32", None, "bin"), ("PSPDEV", None, "bin")],
-                    tools: &["psp-o32-clang", "psp-o32-link", "psp-ar", "psp-fixup-imports", "psp-prxgen", "mksfoex", "pack-pbp"],
+                    tools: &[
+                        "psp-o32-clang",
+                        "psp-o32-link",
+                        "psp-ar",
+                        "psp-fixup-imports",
+                        "psp-prxgen",
+                        "mksfoex",
+                        "pack-pbp",
+                    ],
                 },
             ],
             Console::Vita => &[Requirement::Tools {
                 dirs: &[("VITASDK", Some("/usr/local/vitasdk"), "bin")],
-                tools: &["arm-vita-eabi-gcc", "vita-elf-create", "vita-make-fself", "vita-mksfoex", "vita-pack-vpk"],
+                tools: &[
+                    "arm-vita-eabi-gcc",
+                    "vita-elf-create",
+                    "vita-make-fself",
+                    "vita-mksfoex",
+                    "vita-pack-vpk",
+                ],
             }],
             Console::N3ds => &[
                 Requirement::Env("DEVKITPRO"),
-                Requirement::Tools { dirs: &[("DEVKITARM", None, "bin")], tools: &["arm-none-eabi-gcc"] },
-                Requirement::File { root: "DEVKITPRO", default: None, path: "libctru/lib/libctru.a" },
-                Requirement::File { root: "DEVKITPRO", default: None, path: "libctru/lib/libcitro2d.a" },
-                Requirement::File { root: "DEVKITPRO", default: None, path: "libctru/lib/libcitro3d.a" },
-                Requirement::Tools { dirs: &[DEVKITPRO_TOOLS], tools: &["smdhtool", "3dsxtool"] },
-                Requirement::Tools { dirs: &[], tools: &["python3"] },
+                Requirement::Tools {
+                    dirs: &[("DEVKITARM", None, "bin")],
+                    tools: &["arm-none-eabi-gcc"],
+                },
+                Requirement::File {
+                    root: "DEVKITPRO",
+                    default: None,
+                    path: "libctru/lib/libctru.a",
+                },
+                Requirement::File {
+                    root: "DEVKITPRO",
+                    default: None,
+                    path: "libctru/lib/libcitro2d.a",
+                },
+                Requirement::File {
+                    root: "DEVKITPRO",
+                    default: None,
+                    path: "libctru/lib/libcitro3d.a",
+                },
+                Requirement::Tools {
+                    dirs: &[DEVKITPRO_TOOLS],
+                    tools: &["smdhtool", "3dsxtool"],
+                },
+                Requirement::Tools {
+                    dirs: &[],
+                    tools: &["python3"],
+                },
             ],
             Console::Wii | Console::Gamecube => &[
                 Requirement::Env("DEVKITPRO"),
-                Requirement::Tools { dirs: &[DEVKITPPC_BIN, DEVKITPRO_TOOLS], tools: &["powerpc-eabi-gcc", "powerpc-eabi-ar", "elf2dol"] },
+                Requirement::Tools {
+                    dirs: &[DEVKITPPC_BIN, DEVKITPRO_TOOLS],
+                    tools: &["powerpc-eabi-gcc", "powerpc-eabi-ar", "elf2dol"],
+                },
             ],
             Console::Wiiu => &[
                 Requirement::Env("DEVKITPRO"),
                 Requirement::Tools {
                     dirs: &[DEVKITPPC_BIN, DEVKITPRO_TOOLS],
-                    tools: &["powerpc-eabi-gcc", "powerpc-eabi-ar", "powerpc-eabi-objcopy", "elf2rpl", "wuhbtool"],
+                    tools: &[
+                        "powerpc-eabi-gcc",
+                        "powerpc-eabi-ar",
+                        "powerpc-eabi-objcopy",
+                        "elf2rpl",
+                        "wuhbtool",
+                    ],
                 },
-                Requirement::File { root: "DEVKITPRO", default: None, path: "wut/include" },
+                Requirement::File {
+                    root: "DEVKITPRO",
+                    default: None,
+                    path: "wut/include",
+                },
             ],
             Console::Switch => &[
                 Requirement::Env("DEVKITPRO"),
                 Requirement::Tools {
                     dirs: &[DEVKITA64_BIN, DEVKITPRO_TOOLS],
-                    tools: &["aarch64-none-elf-gcc", "aarch64-none-elf-ar", "elf2nro", "nacptool"],
+                    tools: &[
+                        "aarch64-none-elf-gcc",
+                        "aarch64-none-elf-ar",
+                        "elf2nro",
+                        "nacptool",
+                    ],
                 },
-                Requirement::File { root: "DEVKITPRO", default: None, path: "libnx/lib/libnx.a" },
-                Requirement::File { root: "DEVKITPRO", default: None, path: "portlibs/switch/lib/libEGL.a" },
-                Requirement::Tools { dirs: &[], tools: &["python3"] },
+                Requirement::File {
+                    root: "DEVKITPRO",
+                    default: None,
+                    path: "libnx/lib/libnx.a",
+                },
+                Requirement::File {
+                    root: "DEVKITPRO",
+                    default: None,
+                    path: "portlibs/switch/lib/libEGL.a",
+                },
+                Requirement::Tools {
+                    dirs: &[],
+                    tools: &["python3"],
+                },
             ],
         }
     }
@@ -161,7 +243,10 @@ impl Console {
 
 pub fn source_root() -> PathBuf {
     let manifest = Path::new(env!("CARGO_MANIFEST_DIR"));
-    let root = manifest.ancestors().nth(2).expect("the crate sits at crates/<name>");
+    let root = manifest
+        .ancestors()
+        .nth(2)
+        .expect("the crate sits at crates/<name>");
     root.canonicalize().unwrap_or_else(|_| root.to_path_buf())
 }
 
@@ -195,7 +280,9 @@ impl Environment for Host {
         if sysroot.join("lib/rustlib/src/rust/library").is_dir() {
             Ok(())
         } else {
-            Err(format!("{CONSOLE_NIGHTLY} has no rust-src (rustup component add rust-src --toolchain {CONSOLE_NIGHTLY})"))
+            Err(format!(
+                "{CONSOLE_NIGHTLY} has no rust-src (rustup component add rust-src --toolchain {CONSOLE_NIGHTLY})"
+            ))
         }
     }
 
@@ -208,10 +295,15 @@ impl Environment for Host {
             .filter(|o| o.status.success())
             .ok_or_else(|| format!("no dotnet on PATH to build the game's scripts (install a .NET {DOTNET_SDK_MAJOR} SDK, or set {LINKED_SCRIPT_ENV})"))?;
         let major = format!("{DOTNET_SDK_MAJOR}.");
-        if String::from_utf8_lossy(&output.stdout).lines().any(|l| l.starts_with(&major)) {
+        if String::from_utf8_lossy(&output.stdout)
+            .lines()
+            .any(|l| l.starts_with(&major))
+        {
             Ok(())
         } else {
-            Err(format!("dotnet has no .NET {DOTNET_SDK_MAJOR} SDK to build the game's scripts (dotnet --list-sdks)"))
+            Err(format!(
+                "dotnet has no .NET {DOTNET_SDK_MAJOR} SDK to build the game's scripts (dotnet --list-sdks)"
+            ))
         }
     }
 }
@@ -223,7 +315,10 @@ fn root_dir(env: &dyn Environment, name: &str, default: Option<&str>) -> Option<
         "DEVKITA64" => env.var("DEVKITPRO").map(|p| format!("{p}/devkitA64")),
         _ => None,
     };
-    env.var(name).or(derived).or(default.map(str::to_owned)).map(PathBuf::from)
+    env.var(name)
+        .or(derived)
+        .or(default.map(str::to_owned))
+        .map(PathBuf::from)
 }
 
 pub fn missing(console: Console, env: &dyn Environment) -> Vec<String> {
@@ -232,7 +327,10 @@ pub fn missing(console: Console, env: &dyn Environment) -> Vec<String> {
         check(requirement, env, &mut notes);
     }
     match console.package_options(env) {
-        Ok(options) => options.requirements.iter().for_each(|requirement| check(requirement, env, &mut notes)),
+        Ok(options) => options
+            .requirements
+            .iter()
+            .for_each(|requirement| check(requirement, env, &mut notes)),
         Err(e) => notes.push(e),
     }
     if env.var(LINKED_SCRIPT_ENV).is_none()
@@ -253,7 +351,11 @@ fn check(requirement: &Requirement, env: &dyn Environment, notes: &mut Vec<Strin
                 notes.push(format!("{name} is not set"));
             }
         }
-        Requirement::File { root, default, path } => match root_dir(env, root, *default) {
+        Requirement::File {
+            root,
+            default,
+            path,
+        } => match root_dir(env, root, *default) {
             Some(dir) if env.exists(&dir.join(path)) => {}
             Some(dir) => notes.push(format!("no {}", dir.join(path).display())),
             None => {}
@@ -261,26 +363,47 @@ fn check(requirement: &Requirement, env: &dyn Environment, notes: &mut Vec<Strin
         Requirement::Tools { dirs, tools } => {
             let searched: Vec<PathBuf> = dirs
                 .iter()
-                .filter_map(|(root, default, sub)| root_dir(env, root, *default).map(|dir| if sub.is_empty() { dir } else { dir.join(sub) }))
+                .filter_map(|(root, default, sub)| {
+                    root_dir(env, root, *default)
+                        .map(|dir| if sub.is_empty() { dir } else { dir.join(sub) })
+                })
                 .collect();
             if searched.is_empty() && !dirs.is_empty() {
                 return;
             }
-            let path: Vec<PathBuf> = env.var("PATH").map(|p| std::env::split_paths(&p).collect()).unwrap_or_default();
-            let found = |tool: &str| searched.iter().chain(&path).any(|dir| env.exists(&dir.join(tool)));
+            let path: Vec<PathBuf> = env
+                .var("PATH")
+                .map(|p| std::env::split_paths(&p).collect())
+                .unwrap_or_default();
+            let found = |tool: &str| {
+                searched
+                    .iter()
+                    .chain(&path)
+                    .any(|dir| env.exists(&dir.join(tool)))
+            };
             let absent: Vec<&str> = tools.iter().copied().filter(|tool| !found(tool)).collect();
             if !absent.is_empty() {
-                let mut places: Vec<String> = searched.iter().map(|d| d.display().to_string()).collect();
+                let mut places: Vec<String> =
+                    searched.iter().map(|d| d.display().to_string()).collect();
                 if places.is_empty() {
                     places.push("PATH".to_owned());
                 }
-                notes.push(format!("no {} in {}", absent.join(", "), places.join(" or ")));
+                notes.push(format!(
+                    "no {} in {}",
+                    absent.join(", "),
+                    places.join(" or ")
+                ));
             }
         }
     }
 }
 
-pub fn script_arguments(console: Console, script_archive: &Path, job: &PackageJob, options: &PackageOptions) -> Vec<String> {
+pub fn script_arguments(
+    console: Console,
+    script_archive: &Path,
+    job: &PackageJob,
+    options: &PackageOptions,
+) -> Vec<String> {
     let mut args = vec![
         "--script".to_owned(),
         script_archive.display().to_string(),
@@ -294,30 +417,63 @@ pub fn script_arguments(console: Console, script_archive: &Path, job: &PackageJo
     args
 }
 
-pub fn artifact(console: Console, script_archive: &Path, out: &Path, options: &PackageOptions) -> Artifact {
-    let name = script_archive.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
+pub fn artifact(
+    console: Console,
+    script_archive: &Path,
+    out: &Path,
+    options: &PackageOptions,
+) -> Artifact {
+    let name = script_archive
+        .file_stem()
+        .map(|s| s.to_string_lossy().into_owned())
+        .unwrap_or_default();
     let (directory, file) = match console.output() {
         Output::InGameFolder(file) => (out.join(&name), file.to_owned()),
         Output::BesideGameFolder(extension) => (out.to_path_buf(), format!("{name}.{extension}")),
     };
     let mut archives = vec![directory.join(file)];
-    archives.extend(options.extensions.iter().map(|extension| directory.join(format!("{name}.{extension}"))));
-    Artifact { directory, archives }
+    archives.extend(
+        options
+            .extensions
+            .iter()
+            .map(|extension| directory.join(format!("{name}.{extension}"))),
+    );
+    Artifact {
+        directory,
+        archives,
+    }
 }
 
 pub const SCRIPT_ARCHIVE_EXTENSION: &str = "a";
 pub const LINK_ARGS_EXTENSION: &str = "linkargs";
 
 pub fn plan(descriptor: &Descriptor, script_override: bool) -> BuildPlan {
-    let scripts = if script_override { None } else { descriptor.scripts.clone() };
-    BuildPlan { scripts, engine: None, pack: PackFormat::None }
+    let scripts = if script_override {
+        None
+    } else {
+        descriptor.scripts.clone()
+    };
+    BuildPlan {
+        scripts,
+        engine: None,
+        pack: PackFormat::None,
+    }
 }
 
-pub fn script_archive(descriptor: &Descriptor, job: &PackageJob, script_override: Option<PathBuf>, env: &dyn Environment) -> Result<PathBuf, String> {
+pub fn script_archive(
+    descriptor: &Descriptor,
+    job: &PackageJob,
+    script_override: Option<PathBuf>,
+    env: &dyn Environment,
+) -> Result<PathBuf, String> {
     if let Some(archive) = script_override {
         return Ok(archive);
     }
-    let rid = descriptor.scripts.as_ref().and_then(|s| s.rid.as_deref()).unwrap_or_default();
+    let rid = descriptor
+        .scripts
+        .as_ref()
+        .and_then(|s| s.rid.as_deref())
+        .unwrap_or_default();
     let archive = job.scripts.iter().find(|p| p.extension().is_some_and(|e| e == SCRIPT_ARCHIVE_EXTENSION)).ok_or_else(|| {
         let built: Vec<String> = job.scripts.iter().map(|p| p.display().to_string()).collect();
         format!(
@@ -329,7 +485,11 @@ pub fn script_archive(descriptor: &Descriptor, job: &PackageJob, script_override
     })?;
     let link_args = archive.with_extension(LINK_ARGS_EXTENSION);
     if !env.exists(&link_args) {
-        return Err(format!("no {} next to the script archive {}", link_args.display(), archive.display()));
+        return Err(format!(
+            "no {} next to the script archive {}",
+            link_args.display(),
+            archive.display()
+        ));
     }
     Ok(archive.clone())
 }
@@ -341,7 +501,10 @@ pub struct ConsoleTarget {
 
 impl ConsoleTarget {
     pub fn new(console: Console) -> ConsoleTarget {
-        ConsoleTarget { console, descriptor: console.descriptor() }
+        ConsoleTarget {
+            console,
+            descriptor: console.descriptor(),
+        }
     }
 }
 
@@ -352,17 +515,32 @@ impl Target for ConsoleTarget {
 
     fn doctor(&self) -> Doctor {
         let notes = missing(self.console, &Host);
-        if notes.is_empty() { Doctor::ready() } else { Doctor { available: false, notes } }
+        if notes.is_empty() {
+            Doctor::ready()
+        } else {
+            Doctor {
+                available: false,
+                notes,
+            }
+        }
     }
 
     fn configure(&self, _project: &ProjectJob) -> Result<BuildPlan, String> {
         self.console.package_options(&Host)?;
-        Ok(plan(&self.descriptor, Host.var(LINKED_SCRIPT_ENV).is_some()))
+        Ok(plan(
+            &self.descriptor,
+            Host.var(LINKED_SCRIPT_ENV).is_some(),
+        ))
     }
 
     fn package(&self, job: &PackageJob) -> Result<Artifact, String> {
         let options = self.console.package_options(&Host)?;
-        let script_archive = script_archive(&self.descriptor, job, Host.var(LINKED_SCRIPT_ENV).map(PathBuf::from), &Host)?;
+        let script_archive = script_archive(
+            &self.descriptor,
+            job,
+            Host.var(LINKED_SCRIPT_ENV).map(PathBuf::from),
+            &Host,
+        )?;
         let root = source_root();
         let script = root.join(self.console.build_script());
         let args = script_arguments(self.console, &script_archive, job, &options);
@@ -380,7 +558,11 @@ impl Target for ConsoleTarget {
         }
         let artifact = artifact(self.console, &script_archive, &job.out, &options);
         match artifact.archives.iter().find(|a| !a.is_file()) {
-            Some(absent) => Err(format!("{} did not produce {}", self.console.build_script(), absent.display())),
+            Some(absent) => Err(format!(
+                "{} did not produce {}",
+                self.console.build_script(),
+                absent.display()
+            )),
             None => Ok(artifact),
         }
     }

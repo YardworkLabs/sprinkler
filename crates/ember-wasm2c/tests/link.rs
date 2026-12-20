@@ -54,7 +54,9 @@ fn write_wasm(addr: usize, bytes: &[u8]) {
 
 fn read_wasm(addr: usize, len: usize) -> Vec<u8> {
     let memory = MEMORY.lock().unwrap();
-    (0..len).map(|i| memory[MEMORY_LEN - 1 - (addr + i)]).collect()
+    (0..len)
+        .map(|i| memory[MEMORY_LEN - 1 - (addr + i)])
+        .collect()
 }
 
 #[test]
@@ -62,7 +64,13 @@ fn the_host_imports_report_the_engine_tables() {
     let _serial = SERIAL.lock().unwrap();
     let instance = std::ptr::null_mut();
     // SAFETY: the imports ignore the instance pointer and read the static memory above.
-    let (mask, core_version, missing) = unsafe { (module_mask_import(instance), module_version_import(instance, 0), module_version_import(instance, -1)) };
+    let (mask, core_version, missing) = unsafe {
+        (
+            module_mask_import(instance),
+            module_version_import(instance, 0),
+            module_version_import(instance, -1),
+        )
+    };
     assert_ne!(mask & 1, 0, "the core table is always present");
     assert!(core_version > 0);
     assert_eq!(missing, 0);
@@ -73,7 +81,8 @@ fn the_host_imports_report_the_engine_tables() {
     assert!(ember_wasm2c::rt::scratch(ember_wasm2c::rt::memory()).is_none());
     // SAFETY: as above; an aligned block big enough for the scratch slots.
     unsafe { register_scratch_import(instance, 64, ember_wasm2c::SCRATCH_LEN as i32) };
-    let scratch = ember_wasm2c::rt::scratch(ember_wasm2c::rt::memory()).expect("the registered scratch block");
+    let scratch = ember_wasm2c::rt::scratch(ember_wasm2c::rt::memory())
+        .expect("the registered scratch block");
     scratch.set(2, 1.5);
     assert_eq!(read_wasm(64 + 16, 8), 1.5f64.to_le_bytes());
     assert_eq!(OUT.lock().unwrap().len(), 0);
@@ -84,21 +93,36 @@ fn wasi_imports_read_and_write_the_script_memory_little_endian() {
     let _serial = SERIAL.lock().unwrap();
     let instance = std::ptr::null_mut();
     // SAFETY: the imports ignore the instance pointer and read the static memory above.
-    assert_eq!(unsafe { random_get_import(instance, 2000, 64) }, ember_wasm2c::wasi::ESUCCESS);
+    assert_eq!(
+        unsafe { random_get_import(instance, 2000, 64) },
+        ember_wasm2c::wasi::ESUCCESS
+    );
     assert!(read_wasm(2000, 64).iter().any(|&b| b != 0));
     // SAFETY: as above.
-    assert_eq!(unsafe { random_get_import(instance, MEMORY_LEN as u32 - 8, 64) }, ember_wasm2c::wasi::EFAULT);
+    assert_eq!(
+        unsafe { random_get_import(instance, MEMORY_LEN as u32 - 8, 64) },
+        ember_wasm2c::wasi::EFAULT
+    );
 
     // SAFETY: as above.
-    assert_eq!(unsafe { clock_time_get_import(instance, 0, 0, 2100) }, ember_wasm2c::wasi::ESUCCESS);
+    assert_eq!(
+        unsafe { clock_time_get_import(instance, 0, 0, 2100) },
+        ember_wasm2c::wasi::ESUCCESS
+    );
     let nanos = u64::from_le_bytes(read_wasm(2100, 8).try_into().unwrap());
     assert!(nanos > 0);
 
     write_wasm(2200, b"ok\n");
     write_wasm(2300, &[2200u32.to_le_bytes(), 3u32.to_le_bytes()].concat());
     // SAFETY: as above.
-    assert_eq!(unsafe { fd_write_import(instance, 1, 2300, 1, 2400) }, ember_wasm2c::wasi::ESUCCESS);
+    assert_eq!(
+        unsafe { fd_write_import(instance, 1, 2300, 1, 2400) },
+        ember_wasm2c::wasi::ESUCCESS
+    );
     assert_eq!(read_wasm(2400, 4), 3u32.to_le_bytes());
     // SAFETY: as above.
-    assert_eq!(unsafe { (fd_close_import(instance, 1), fd_close_import(instance, 9)) }, (ember_wasm2c::wasi::ESUCCESS, ember_wasm2c::wasi::EBADF));
+    assert_eq!(
+        unsafe { (fd_close_import(instance, 1), fd_close_import(instance, 9)) },
+        (ember_wasm2c::wasi::ESUCCESS, ember_wasm2c::wasi::EBADF)
+    );
 }

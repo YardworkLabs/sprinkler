@@ -142,7 +142,13 @@ unsafe extern "C" {
     pub fn ev_texture_free(tex: *mut EvTexture);
     pub fn ev_frame_begin(clear: u32, white: *const EvTexture);
     pub fn ev_state(state: *const State);
-    pub fn ev_draw(tex: *const EvTexture, read: i32, plane: i32, vertices: *const Vertex, quads: u32) -> i32;
+    pub fn ev_draw(
+        tex: *const EvTexture,
+        read: i32,
+        plane: i32,
+        vertices: *const Vertex,
+        quads: u32,
+    ) -> i32;
     pub fn ev_frame_end();
     #[cfg(dump_frames)]
     pub fn ev_frame_pixels() -> *const u32;
@@ -176,5 +182,8 @@ pub fn title_id() -> Option<String> {
         return None;
     }
     let len = buf.iter().position(|&b| b == 0).unwrap_or(buf.len());
-    std::str::from_utf8(&buf[..len]).ok().filter(|s| !s.is_empty()).map(str::to_owned)
+    std::str::from_utf8(&buf[..len])
+        .ok()
+        .filter(|s| !s.is_empty())
+        .map(str::to_owned)
 }

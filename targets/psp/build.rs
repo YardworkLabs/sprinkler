@@ -1,3 +1,5 @@
+// Without the skip, rustfmt would rewrite this file inside the engine submodule.
+#[rustfmt::skip]
 #[path = "../../engine/crates/ember-script/linkargs.rs"]
 mod linkargs;
 
@@ -27,9 +29,13 @@ fn main() {
     }
 
     let mut shim = cc::Build::new();
-    shim.files(["shim/psp.c", "shim/std.c"]).define("_PSP_FW_VERSION", "600").flag("-O2").warnings(true);
+    shim.files(["shim/psp.c", "shim/std.c"])
+        .define("_PSP_FW_VERSION", "600")
+        .flag("-O2")
+        .warnings(true);
     if std::env::var_os("CARGO_FEATURE_RENDER3D").is_some() {
-        shim.file("shim/render3d.c").define("EMBERPSP_RENDER3D", None);
+        shim.file("shim/render3d.c")
+            .define("EMBERPSP_RENDER3D", None);
     }
     for (env, define, default) in KNOBS {
         println!("cargo::rerun-if-env-changed={env}");
@@ -46,7 +52,10 @@ fn main() {
         shim.define(define, kb.to_string().as_str());
     }
     shim.cargo_metadata(false).compile("emberpsp");
-    println!("cargo::rustc-link-search=native={}", std::env::var("OUT_DIR").unwrap());
+    println!(
+        "cargo::rustc-link-search=native={}",
+        std::env::var("OUT_DIR").unwrap()
+    );
     println!("cargo::rustc-link-lib=static:+whole-archive=emberpsp");
     for lib in ["pspgu", "pspge", "pspdisplay", "pspctrl", "pspaudio"] {
         println!("cargo::rustc-link-arg-bins=-l{lib}");
@@ -63,7 +72,10 @@ fn main() {
     };
     println!("cargo::rerun-if-changed={}", script.library.display());
     println!("cargo::rerun-if-changed={}", script.linkargs.display());
-    print!("{}", linkargs::directives(&script.items, false, Some("rustc-link-arg-bins")));
+    print!(
+        "{}",
+        linkargs::directives(&script.items, false, Some("rustc-link-arg-bins"))
+    );
     for flag in linkargs::engine_flags(&target) {
         println!("cargo::rustc-link-arg-bins={flag}");
     }

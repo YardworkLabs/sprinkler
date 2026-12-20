@@ -32,21 +32,37 @@ pub fn normals(mesh: &MeshData) -> Cow<'_, [Vec3]> {
         }
     };
     if mesh.is_indexed() {
-        mesh.indices.as_chunks::<3>().0.iter().filter_map(triangle).for_each(&mut add);
+        mesh.indices
+            .as_chunks::<3>()
+            .0
+            .iter()
+            .filter_map(triangle)
+            .for_each(&mut add);
     } else {
         (0..count / 3).for_each(|t| add([3 * t, 3 * t + 1, 3 * t + 2]));
     }
-    Cow::Owned(normals.into_iter().map(|n| n.normalize_or(Vec3::Y)).collect())
+    Cow::Owned(
+        normals
+            .into_iter()
+            .map(|n| n.normalize_or(Vec3::Y))
+            .collect(),
+    )
 }
 
 pub fn vertices(mesh: &MeshData, color: impl Fn(Vec4) -> [u8; 4], out: &mut Vec<Vertex>) {
     out.clear();
-    out.extend(mesh.positions.iter().zip(normals(mesh).iter()).enumerate().map(|(i, (p, n))| Vertex {
-        position: p.to_array(),
-        normal: n.to_array(),
-        uv: mesh.uv0.get(i).map_or([0.0; 2], |uv| uv.to_array()),
-        color: mesh.colors.get(i).map_or([255; 4], |&c| color(c)),
-    }));
+    out.extend(
+        mesh.positions
+            .iter()
+            .zip(normals(mesh).iter())
+            .enumerate()
+            .map(|(i, (p, n))| Vertex {
+                position: p.to_array(),
+                normal: n.to_array(),
+                uv: mesh.uv0.get(i).map_or([0.0; 2], |uv| uv.to_array()),
+                color: mesh.colors.get(i).map_or([255; 4], |&c| color(c)),
+            }),
+    );
 }
 
 pub fn indices<I: TryFrom<u32>>(mesh: &MeshData) -> Result<Option<Vec<I>>, &'static str> {
@@ -57,7 +73,13 @@ pub fn indices<I: TryFrom<u32>>(mesh: &MeshData) -> Result<Option<Vec<I>>, &'sta
     let whole = &mesh.indices[..mesh.indices.len() / 3 * 3];
     whole
         .iter()
-        .map(|&i| if i as usize >= count { Err("an index past its vertices") } else { I::try_from(i).map_err(|_| "an index wider than the GPU's") })
+        .map(|&i| {
+            if i as usize >= count {
+                Err("an index past its vertices")
+            } else {
+                I::try_from(i).map_err(|_| "an index wider than the GPU's")
+            }
+        })
         .collect::<Result<Vec<I>, _>>()
         .map(Some)
 }
@@ -66,7 +88,12 @@ pub trait Gpu {
     type Mesh: Copy;
     type Index: TryFrom<u32>;
     fn color(linear: Vec4) -> [u8; 4];
-    fn create(&mut self, vertices: &[Vertex], indices: Option<&[Self::Index]>, skinned: bool) -> Option<Self::Mesh>;
+    fn create(
+        &mut self,
+        vertices: &[Vertex],
+        indices: Option<&[Self::Index]>,
+        skinned: bool,
+    ) -> Option<Self::Mesh>;
     fn free(&mut self, mesh: Self::Mesh);
 }
 
@@ -85,7 +112,11 @@ pub struct MeshCache<M> {
 
 impl<M> Default for MeshCache<M> {
     fn default() -> Self {
-        Self { meshes: HashMap::new(), frames: 0, scratch: Vec::new() }
+        Self {
+            meshes: HashMap::new(),
+            frames: 0,
+            scratch: Vec::new(),
+        }
     }
 }
 
@@ -100,9 +131,16 @@ impl<M: Copy> MeshCache<M> {
         self.frames += 1;
     }
 
-    pub fn get<G: Gpu<Mesh = M>>(&mut self, gpu: &mut G, assets: &AssetStore, id: MeshId) -> Option<(M, &[Vertex])> {
+    pub fn get<G: Gpu<Mesh = M>>(
+        &mut self,
+        gpu: &mut G,
+        assets: &AssetStore,
+        id: MeshId,
+    ) -> Option<(M, &[Vertex])> {
         let revision = assets.meshes.revision(id);
-        let current = self.meshes.get(&id.0).is_some_and(|c| c.revision == revision && c.retry.is_none_or(|frame| frame > self.frames));
+        let current = self.meshes.get(&id.0).is_some_and(|c| {
+            c.revision == revision && c.retry.is_none_or(|frame| frame > self.frames)
+        });
         if !current {
             self.upload(gpu, assets, id, revision)?;
         }
@@ -110,7 +148,13 @@ impl<M: Copy> MeshCache<M> {
         Some((cached.mesh?, &cached.bind_pose))
     }
 
-    fn upload<G: Gpu<Mesh = M>>(&mut self, gpu: &mut G, assets: &AssetStore, id: MeshId, revision: u64) -> Option<()> {
+    fn upload<G: Gpu<Mesh = M>>(
+        &mut self,
+        gpu: &mut G,
+        assets: &AssetStore,
+        id: MeshId,
+        revision: u64,
+    ) -> Option<()> {
         let data = assets.meshes.get(id)?;
         let old = self.meshes.remove(&id.0);
         let failed_before = old.as_ref().is_some_and(|old| old.mesh.is_none());
@@ -130,7 +174,11 @@ impl<M: Copy> MeshCache<M> {
                 if mesh.is_none() {
                     retry = Some(self.frames + 1);
                     if !failed_before {
-                        log::warn!("mesh {} ({} vertices): out of GPU memory, not drawn until it fits", data.name, data.positions.len());
+                        log::warn!(
+                            "mesh {} ({} vertices): out of GPU memory, not drawn until it fits",
+                            data.name,
+                            data.positions.len()
+                        );
                     }
                 } else if skinned {
                     bind_pose = std::mem::take(&mut self.scratch);
@@ -142,7 +190,15 @@ impl<M: Copy> MeshCache<M> {
                 }
             }
         }
-        self.meshes.insert(id.0, Cached { mesh, revision, bind_pose, retry });
+        self.meshes.insert(
+            id.0,
+            Cached {
+                mesh,
+                revision,
+                bind_pose,
+                retry,
+            },
+        );
         Some(())
     }
 
@@ -182,7 +238,12 @@ mod tests {
             c.to_array().map(|c| (c * 255.0) as u8)
         }
 
-        fn create(&mut self, vertices: &[Vertex], indices: Option<&[u16]>, skinned: bool) -> Option<u32> {
+        fn create(
+            &mut self,
+            vertices: &[Vertex],
+            indices: Option<&[u16]>,
+            skinned: bool,
+        ) -> Option<u32> {
             self.tries += 1;
             if self.live.len() >= self.room {
                 return None;
@@ -222,7 +283,12 @@ mod tests {
 
     fn warnings(mesh: &str) -> usize {
         let (failed, full) = (format!("mesh {mesh}:"), format!("mesh {mesh} ("));
-        WARNINGS.lock().unwrap().iter().filter(|w| w.starts_with(&failed) || w.starts_with(&full)).count()
+        WARNINGS
+            .lock()
+            .unwrap()
+            .iter()
+            .filter(|w| w.starts_with(&failed) || w.starts_with(&full))
+            .count()
     }
 
     fn triangle() -> MeshData {
@@ -237,23 +303,41 @@ mod tests {
     }
 
     fn named(name: &str, mesh: MeshData) -> MeshData {
-        MeshData { name: name.into(), ..mesh }
+        MeshData {
+            name: name.into(),
+            ..mesh
+        }
     }
 
     #[test]
     fn meshes_upload_once_per_revision_and_go_with_their_asset() {
         let mut assets = AssetStore::new();
         let id = assets.meshes.insert(triangle());
-        let mut gpu = Fake { room: 8, ..Default::default() };
+        let mut gpu = Fake {
+            room: 8,
+            ..Default::default()
+        };
         let mut cache = MeshCache::default();
         cache.begin_frame(&mut gpu, &assets);
         assert_eq!(cache.get(&mut gpu, &assets, id).map(|m| m.0), Some(1));
         assert_eq!(cache.get(&mut gpu, &assets, id).map(|m| m.0), Some(1));
         let (vertices, indices, skinned) = &gpu.last;
-        assert_eq!((indices.as_deref(), *skinned), (Some(&[0, 1, 2][..]), false), "the partial triangle is dropped");
+        assert_eq!(
+            (indices.as_deref(), *skinned),
+            (Some(&[0, 1, 2][..]), false),
+            "the partial triangle is dropped"
+        );
         assert_eq!(vertices[1].uv, [1.0, 0.0]);
-        assert_eq!(vertices[1].normal, [0.0, 0.0, 1.0], "made from the triangle");
-        assert_eq!(vertices[0].color, [255, 127, 0, 127], "the backend's encoding");
+        assert_eq!(
+            vertices[1].normal,
+            [0.0, 0.0, 1.0],
+            "made from the triangle"
+        );
+        assert_eq!(
+            vertices[0].color,
+            [255, 127, 0, 127],
+            "the backend's encoding"
+        );
         assets.meshes.get_mut(id).unwrap().positions[2] = Vec3::NEG_Y;
         assert_eq!(cache.get(&mut gpu, &assets, id).map(|m| m.0), Some(2));
         assert_eq!(gpu.live, [2]);
@@ -271,20 +355,45 @@ mod tests {
     #[test]
     fn meshes_in_vertex_order_have_no_index_limit() {
         let mut assets = AssetStore::new();
-        let id = assets.meshes.insert(MeshData { positions: vec![Vec3::ZERO; (1 << 16) + 2], ..Default::default() });
-        let mut gpu = Fake { room: 1, ..Default::default() };
+        let id = assets.meshes.insert(MeshData {
+            positions: vec![Vec3::ZERO; (1 << 16) + 2],
+            ..Default::default()
+        });
+        let mut gpu = Fake {
+            room: 1,
+            ..Default::default()
+        };
         let mut cache = MeshCache::default();
         assert_eq!(cache.get(&mut gpu, &assets, id).map(|m| m.0), Some(1));
-        assert_eq!((gpu.last.0.len(), gpu.last.1.is_none()), ((1 << 16) + 2, true));
+        assert_eq!(
+            (gpu.last.0.len(), gpu.last.1.is_none()),
+            ((1 << 16) + 2, true)
+        );
     }
 
     #[test]
     fn indices_reach_as_far_as_the_gpu_index_type() {
-        let mesh = |count: usize, last: u32| MeshData { positions: vec![Vec3::ZERO; count], indices: vec![0, 1, last], ..Default::default() };
-        assert_eq!(indices::<u16>(&mesh(1 << 16, 65535)), Ok(Some(vec![0, 1, 65535])));
-        assert_eq!(indices::<u16>(&mesh((1 << 16) + 1, 65536)), Err("an index wider than the GPU's"));
-        assert_eq!(indices::<u32>(&mesh((1 << 16) + 1, 65536)), Ok(Some(vec![0, 1, 65536])));
-        assert_eq!(indices::<u16>(&mesh(3, 3)), Err("an index past its vertices"));
+        let mesh = |count: usize, last: u32| MeshData {
+            positions: vec![Vec3::ZERO; count],
+            indices: vec![0, 1, last],
+            ..Default::default()
+        };
+        assert_eq!(
+            indices::<u16>(&mesh(1 << 16, 65535)),
+            Ok(Some(vec![0, 1, 65535]))
+        );
+        assert_eq!(
+            indices::<u16>(&mesh((1 << 16) + 1, 65536)),
+            Err("an index wider than the GPU's")
+        );
+        assert_eq!(
+            indices::<u32>(&mesh((1 << 16) + 1, 65536)),
+            Ok(Some(vec![0, 1, 65536]))
+        );
+        assert_eq!(
+            indices::<u16>(&mesh(3, 3)),
+            Err("an index past its vertices")
+        );
     }
 
     #[test]
@@ -292,12 +401,19 @@ mod tests {
         watch_warnings();
         let mut assets = AssetStore::new();
         let dead = assets.meshes.insert(triangle());
-        let mut gpu = Fake { room: 1, ..Default::default() };
+        let mut gpu = Fake {
+            room: 1,
+            ..Default::default()
+        };
         let mut cache = MeshCache::default();
         assert!(cache.get(&mut gpu, &assets, dead).is_some());
         assets.meshes.remove(dead);
         let id = assets.meshes.insert(named("roomy", triangle()));
-        assert_eq!(cache.get(&mut gpu, &assets, id).map(|m| m.0), Some(2), "the dead mesh made room");
+        assert_eq!(
+            cache.get(&mut gpu, &assets, id).map(|m| m.0),
+            Some(2),
+            "the dead mesh made room"
+        );
         assert_eq!(gpu.live, [2]);
 
         let big = assets.meshes.insert(named("big", triangle()));
@@ -305,7 +421,10 @@ mod tests {
         for _ in 0..5 {
             assert!(cache.get(&mut gpu, &assets, big).is_none());
         }
-        assert_eq!(gpu.tries, 2, "tried and tried again after evicting, once in the frame");
+        assert_eq!(
+            gpu.tries, 2,
+            "tried and tried again after evicting, once in the frame"
+        );
         cache.end_frame();
         cache.begin_frame(&mut gpu, &assets);
         assert!(cache.get(&mut gpu, &assets, big).is_none());
@@ -320,8 +439,18 @@ mod tests {
     fn a_mesh_that_cannot_be_drawn_waits_for_its_asset_to_change() {
         watch_warnings();
         let mut assets = AssetStore::new();
-        let bad = assets.meshes.insert(named("bad", MeshData { positions: vec![Vec3::ZERO; 3], indices: vec![0, 1, 3], ..Default::default() }));
-        let mut gpu = Fake { room: 4, ..Default::default() };
+        let bad = assets.meshes.insert(named(
+            "bad",
+            MeshData {
+                positions: vec![Vec3::ZERO; 3],
+                indices: vec![0, 1, 3],
+                ..Default::default()
+            },
+        ));
+        let mut gpu = Fake {
+            room: 4,
+            ..Default::default()
+        };
         let mut cache = MeshCache::default();
         for _ in 0..3 {
             assert!(cache.get(&mut gpu, &assets, bad).is_none());
@@ -335,8 +464,15 @@ mod tests {
     #[test]
     fn skinned_meshes_keep_their_bind_pose_on_the_cpu() {
         let mut assets = AssetStore::new();
-        let id = assets.meshes.insert(MeshData { joints: vec![[0; 4]; 3], weights: vec![Vec4::X; 3], ..triangle() });
-        let mut gpu = Fake { room: 1, ..Default::default() };
+        let id = assets.meshes.insert(MeshData {
+            joints: vec![[0; 4]; 3],
+            weights: vec![Vec4::X; 3],
+            ..triangle()
+        });
+        let mut gpu = Fake {
+            room: 1,
+            ..Default::default()
+        };
         let mut cache = MeshCache::default();
         let (mesh, bind_pose) = cache.get(&mut gpu, &assets, id).unwrap();
         assert_eq!((mesh, bind_pose.len(), bind_pose[1].uv), (1, 3, [1.0, 0.0]));

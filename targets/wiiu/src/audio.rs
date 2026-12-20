@@ -18,7 +18,11 @@ pub struct Cursor {
 
 impl Cursor {
     pub fn new(place: u32) -> Self {
-        Self { place, played: u64::from(place), written: u64::from(place) }
+        Self {
+            place,
+            played: u64::from(place),
+            written: u64::from(place),
+        }
     }
 
     pub fn advance(&mut self, place: u32) -> bool {
@@ -63,7 +67,13 @@ mod voices {
             if !sys::audio_open() {
                 return Err("AX gave no voices".into());
             }
-            Ok(Voices { cursor: Cursor::new(sys::audio_position()), block: vec![0; BLOCK * 2], left: vec![0; BLOCK], right: vec![0; BLOCK], late: 0 })
+            Ok(Voices {
+                cursor: Cursor::new(sys::audio_position()),
+                block: vec![0; BLOCK * 2],
+                left: vec![0; BLOCK],
+                right: vec![0; BLOCK],
+                late: 0,
+            })
         }
     }
 
@@ -131,6 +141,9 @@ mod tests {
         assert!(!cursor.advance(500));
         assert_eq!(cursor.played, u64::from(RING) + 500);
         assert!(cursor.advance(2000));
-        assert_eq!((cursor.played, cursor.written), (u64::from(RING) + 2000, u64::from(RING) + 2000));
+        assert_eq!(
+            (cursor.played, cursor.written),
+            (u64::from(RING) + 2000, u64::from(RING) + 2000)
+        );
     }
 }

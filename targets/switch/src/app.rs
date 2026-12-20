@@ -29,12 +29,21 @@ pub fn run<G: Game>(load: impl FnOnce() -> GameResult<G>) -> i32 {
     let sockets = unsafe { sys::esw_sockets_init() };
     #[cfg(feature = "net-http")]
     if sockets != 0 {
-        log::warn!("net: socketInitializeDefault failed ({sockets:#x}), so the game has no network");
+        log::warn!(
+            "net: socketInitializeDefault failed ({sockets:#x}), so the game has no network"
+        );
     }
     let exit = match play(load) {
         Ok(exit) => {
             if let Exit::Quit { frames } | Exit::Closed { frames } = exit {
-                log::info!("exited after {frames} frames{}", if exit.by_game() { "" } else { ", closed by the system" });
+                log::info!(
+                    "exited after {frames} frames{}",
+                    if exit.by_game() {
+                        ""
+                    } else {
+                        ", closed by the system"
+                    }
+                );
             }
             exit
         }
@@ -69,10 +78,18 @@ fn play<G: Game>(load: impl FnOnce() -> GameResult<G>) -> GameResult<Exit> {
     let mut game = load()?;
     let mut engine = Engine::new();
     engine.services.insert(Loader::new(assets));
-    engine.services.insert(StorageSettings::in_dir(&storage).with_lock(LockMode::InProcess));
-    engine.services.get_or_insert_with(PlatformExtras::default).screenshots_supported = true;
+    engine
+        .services
+        .insert(StorageSettings::in_dir(&storage).with_lock(LockMode::InProcess));
+    engine
+        .services
+        .get_or_insert_with(PlatformExtras::default)
+        .screenshots_supported = true;
     #[cfg(feature = "box3d")]
-    ember_host::install_physics(&mut engine, project.physics.unwrap_or(ember_host::PhysicsBackend::Box3d));
+    ember_host::install_physics(
+        &mut engine,
+        project.physics.unwrap_or(ember_host::PhysicsBackend::Box3d),
+    );
     let playing = start_audio(&mut engine);
     let mut frame_loop = FrameLoop::new(engine, config, native_clock);
     let mut screen = Screen::open(&mut frame_loop, render, &storage)?;
@@ -85,14 +102,19 @@ fn play<G: Game>(load: impl FnOnce() -> GameResult<G>) -> GameResult<Exit> {
     let mut fingers = Vec::new();
     let mut focused = true;
     if !dumps.is_empty() {
-        log::info!("dumping frames {dumps:?} to {}, then quitting", storage.display());
+        log::info!(
+            "dumping frames {dumps:?} to {}, then quitting",
+            storage.display()
+        );
     }
     let mut timing = Timing::default();
     let mut presenting = Duration::ZERO;
     let exit = loop {
         // SAFETY: libnx's applet loop; false once the system asks the app to exit.
         if !unsafe { sys::esw_main_loop() } {
-            break Exit::Closed { frames: frame_loop.frames() };
+            break Exit::Closed {
+                frames: frame_loop.frames(),
+            };
         }
         let started = Instant::now();
         // SAFETY: a plain applet query.
@@ -101,7 +123,11 @@ fn play<G: Game>(load: impl FnOnce() -> GameResult<G>) -> GameResult<Exit> {
             focused = now_focused;
             log::info!("{}", if focused { "focus back" } else { "focus lost" });
             frame_loop.push(Event::Focus(focused));
-            frame_loop.push_lifecycle(if focused { LifecycleEvent::Resumed } else { LifecycleEvent::Suspended });
+            frame_loop.push_lifecycle(if focused {
+                LifecycleEvent::Resumed
+            } else {
+                LifecycleEvent::Suspended
+            });
             if focused {
                 frame_loop.reset_clock();
             }
@@ -112,12 +138,19 @@ fn play<G: Game>(load: impl FnOnce() -> GameResult<G>) -> GameResult<Exit> {
         // SAFETY: fills `raw`.
         unsafe { sys::esw_input(&mut raw) };
         fingers.clear();
-        fingers.extend((0..raw.touches as usize).map(|i| Finger { id: raw.ids[i], x: raw.x[i], y: raw.y[i] }));
+        fingers.extend((0..raw.touches as usize).map(|i| Finger {
+            id: raw.ids[i],
+            x: raw.x[i],
+            y: raw.y[i],
+        }));
         controls.events(&raw.pads, &fingers, screen.size.0, |e| frame_loop.push(e));
 
         let frame = frame_loop.frames() + 1;
         if dumps.binary_search(&frame).is_ok() {
-            frame_loop.engine.requests.capture_screenshot(storage.join(format!("frame-{frame}.png")));
+            frame_loop
+                .engine
+                .requests
+                .capture_screenshot(storage.join(format!("frame-{frame}.png")));
         }
         let renderer = &mut screen.renderer;
         let outcome = frame_loop.frame(&mut game, |engine, _| -> GameResult<_> {
@@ -127,7 +160,8 @@ fn play<G: Game>(load: impl FnOnce() -> GameResult<G>) -> GameResult<Exit> {
             renderer.poll_screenshots();
             Ok(Some(renderer.size()))
         })?;
-        let present = Duration::from_secs_f64(screen.renderer.take_frame_timings().present.max(0.0));
+        let present =
+            Duration::from_secs_f64(screen.renderer.take_frame_timings().present.max(0.0));
         timing.add(started.elapsed().saturating_sub(present));
         presenting += present;
         if outcome.resized {
@@ -138,7 +172,10 @@ fn play<G: Game>(load: impl FnOnce() -> GameResult<G>) -> GameResult<Exit> {
             log::info!("memory at first frame: {}", memory());
         }
         if frames.is_multiple_of(TIMING_EVERY) {
-            log::info!("{timing}, plus {:.2} ms of present a frame", mean_ms(presenting, frames));
+            log::info!(
+                "{timing}, plus {:.2} ms of present a frame",
+                mean_ms(presenting, frames)
+            );
         }
         if outcome.exit {
             break Exit::Quit { frames };
@@ -147,7 +184,10 @@ fn play<G: Game>(load: impl FnOnce() -> GameResult<G>) -> GameResult<Exit> {
     frame_loop.shutdown(&mut game);
     screen.renderer.flush_screenshots();
     drop(playing);
-    log::info!("{timing}, plus {:.2} ms of present a frame", mean_ms(presenting, frame_loop.frames()));
+    log::info!(
+        "{timing}, plus {:.2} ms of present a frame",
+        mean_ms(presenting, frame_loop.frames())
+    );
     Ok(exit)
 }
 
@@ -158,7 +198,9 @@ fn mean_ms(total: Duration, frames: u64) -> f64 {
 fn start_audio(engine: &mut Engine) -> Option<Playing> {
     let silent = |engine: &mut Engine, reason: String| {
         log::warn!("audio: {reason}, so the game is silent");
-        engine.services.insert(Audio::new_null(AudioConfig::default().max_voices));
+        engine
+            .services
+            .insert(Audio::new_null(AudioConfig::default().max_voices));
         None
     };
     let out = match Audout::open() {
@@ -166,7 +208,10 @@ fn start_audio(engine: &mut Engine) -> Option<Playing> {
         Err(reason) => return silent(engine, reason),
     };
     let sample_rate = out.sample_rate;
-    let audio = Audio::new(AudioConfig { backend: BackendRequest::External { sample_rate }, ..AudioConfig::default() });
+    let audio = Audio::new(AudioConfig {
+        backend: BackendRequest::External { sample_rate },
+        ..AudioConfig::default()
+    });
     let Some(renderer) = audio.renderer() else {
         engine.services.insert(audio);
         return None;
@@ -188,22 +233,47 @@ struct Screen {
 }
 
 impl Screen {
-    fn open(frame_loop: &mut FrameLoop, render: RenderOptions, storage: &Path) -> GameResult<Screen> {
+    fn open(
+        frame_loop: &mut FrameLoop,
+        render: RenderOptions,
+        storage: &Path,
+    ) -> GameResult<Screen> {
         // SAFETY: a plain applet query.
         let docked = unsafe { sys::esw_docked() };
         let size = crate::resolution(docked);
         // SAFETY: libnx's default window lives as long as the process.
-        let window = NonNull::new(unsafe { sys::esw_window(size.0, size.1) }).ok_or("could not size the default window")?;
+        let window = NonNull::new(unsafe { sys::esw_window(size.0, size.1) })
+            .ok_or("could not size the default window")?;
         // SAFETY: as above.
         let window = Arc::new(unsafe { NativeWindow::new(window, size.0, size.1) });
-        let options = RenderOptions { pipeline_cache: PipelineCacheDir::Path(storage.join("pipeline-cache")), ..render };
+        let options = RenderOptions {
+            pipeline_cache: PipelineCacheDir::Path(storage.join("pipeline-cache")),
+            ..render
+        };
         let mut renderer = Box::new(Renderer::new_windowed_with(window.clone(), options)?);
         renderer.publish_graphics_info(&mut frame_loop.engine.services);
         renderer.set_frame_timing(Some(native_clock));
         let info = renderer.adapter_info();
-        log::info!("GPU: {} ({:?}, driver {} {}), quality {:?}", info.name, info.backend, info.driver, info.driver_info, renderer.quality_profile().tier);
-        log::info!("{}x{} {}", size.0, size.1, if docked { "docked" } else { "handheld" });
-        let mut screen = Screen { window, renderer, docked, size };
+        log::info!(
+            "GPU: {} ({:?}, driver {} {}), quality {:?}",
+            info.name,
+            info.backend,
+            info.driver,
+            info.driver_info,
+            renderer.quality_profile().tier
+        );
+        log::info!(
+            "{}x{} {}",
+            size.0,
+            size.1,
+            if docked { "docked" } else { "handheld" }
+        );
+        let mut screen = Screen {
+            window,
+            renderer,
+            docked,
+            size,
+        };
         frame_loop.resize(size.0, size.1, crate::scale_factor(size.1));
         screen.apply_size(frame_loop);
         Ok(screen)
@@ -223,7 +293,12 @@ impl Screen {
             return Ok(());
         }
         let size = crate::resolution(docked);
-        log::info!("{} at {}x{}", if docked { "docked" } else { "handheld" }, size.0, size.1);
+        log::info!(
+            "{} at {}x{}",
+            if docked { "docked" } else { "handheld" },
+            size.0,
+            size.1
+        );
         self.renderer.suspend();
         // SAFETY: the renderer has let go of the window's buffers.
         if unsafe { sys::esw_window(size.0, size.1) }.is_null() {

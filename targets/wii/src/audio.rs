@@ -45,7 +45,8 @@ mod voice {
             // until ewii_audio_queue.
             let buffer = unsafe { sys::ewii_audio_next() };
             // SAFETY: a buffer of FRAMES stereo frames that only this thread writes until it is queued.
-            (!buffer.is_null()).then(|| unsafe { std::slice::from_raw_parts_mut(buffer, FRAMES as usize * 2) })
+            (!buffer.is_null())
+                .then(|| unsafe { std::slice::from_raw_parts_mut(buffer, FRAMES as usize * 2) })
         }
 
         fn hand(&mut self, _late: bool) -> bool {
@@ -56,7 +57,9 @@ mod voice {
 
         fn finish(&mut self) -> String {
             // SAFETY: a plain read of the shim's counter.
-            format!(", {} silent for want of a buffer", unsafe { sys::ewii_audio_starved() })
+            format!(", {} silent for want of a buffer", unsafe {
+                sys::ewii_audio_starved()
+            })
         }
 
         fn wake() {

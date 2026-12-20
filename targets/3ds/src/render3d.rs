@@ -1,13 +1,16 @@
 use std::collections::HashMap;
 
-use ember_core::ember_gfx::{AssetStore, Frame3d, Mat3, Mat4, MeshId, Range, RenderList, Sampler, TextureId, Vec2, Vec3, Vec4, Wrap};
-use ember_core::{Color, Engine};
-use crate::mesh_cache::{self as cache, MeshCache, Vertex};
+use crate::cache::{Filtering, Format, Gpu, TextureCache};
 use crate::cut::Grid;
+use crate::mesh_cache::{self as cache, MeshCache, Vertex};
+use crate::skin;
+use ember_core::ember_gfx::{
+    AssetStore, Frame3d, Mat3, Mat4, MeshId, Range, RenderList, Sampler, TextureId, Vec2, Vec3,
+    Vec4, Wrap,
+};
+use ember_core::{Color, Engine};
 use ember_mesh3d::light::{self, Cone, Kind, Light};
 use ember_mesh3d::scene::{self, Blend, Cull, Item, Scene};
-use crate::skin;
-use crate::cache::{Filtering, Format, Gpu, TextureCache};
 use ember_quad2d::draw::{Source, rgba32};
 use ember_quad2d::texture::{Layout, Tiles, srgb_encode};
 
@@ -56,14 +59,29 @@ impl cache::Gpu for MeshMemory {
     type Index = u16;
 
     fn color(linear: Vec4) -> [u8; 4] {
-        rgba32(Color { r: linear.x, g: linear.y, b: linear.z, a: linear.w }).to_le_bytes()
+        rgba32(Color {
+            r: linear.x,
+            g: linear.y,
+            b: linear.z,
+            a: linear.w,
+        })
+        .to_le_bytes()
     }
 
-    fn create(&mut self, vertices: usize, indices: Option<usize>, skinned: bool) -> Option<Buffers> {
+    fn create(
+        &mut self,
+        vertices: usize,
+        indices: Option<usize>,
+        skinned: bool,
+    ) -> Option<Buffers> {
         let count = u32::try_from(indices.unwrap_or(vertices / 3 * 3)).ok()?;
         let vertices = if skinned { 0 } else { vertices };
         let vertex_count = u32::try_from(vertices).ok()?;
-        let v = if skinned { std::ptr::null_mut() } else { mesh_alloc::<Vertex>(vertices)? };
+        let v = if skinned {
+            std::ptr::null_mut()
+        } else {
+            mesh_alloc::<Vertex>(vertices)?
+        };
         let i = match indices {
             Some(len) => match mesh_alloc::<u16>(len) {
                 Some(i) => i,
@@ -75,15 +93,28 @@ impl cache::Gpu for MeshMemory {
             },
             None => std::ptr::null_mut(),
         };
-        Some(Buffers { vertices: v, indices: i, count, vertex_count })
+        Some(Buffers {
+            vertices: v,
+            indices: i,
+            count,
+            vertex_count,
+        })
     }
 
     fn vertices(&mut self, mesh: Buffers, start: usize) -> &mut [Vertex] {
-        self.part(mesh.vertices, start, (mesh.vertex_count as usize - start).min(PART_VERTICES))
+        self.part(
+            mesh.vertices,
+            start,
+            (mesh.vertex_count as usize - start).min(PART_VERTICES),
+        )
     }
 
     fn indices(&mut self, mesh: Buffers, start: usize) -> &mut [u16] {
-        self.part(mesh.indices, start, (mesh.count as usize - start).min(STAGING / size_of::<u16>()))
+        self.part(
+            mesh.indices,
+            start,
+            (mesh.count as usize - start).min(STAGING / size_of::<u16>()),
+        )
     }
 
     fn written(&mut self, _: Buffers) {
@@ -93,7 +124,14 @@ impl cache::Gpu for MeshMemory {
         unsafe {
             let from = self.staging.add(self.half * STAGING);
             r3d::GSPGPU_FlushDataCache(from.cast(), bytes as u32);
-            r3d::C3D_SyncTextureCopy(from.cast(), 0, to.cast(), 0, bytes.next_multiple_of(COPY_UNIT) as u32, r3d::TRANSFER_RAW_COPY);
+            r3d::C3D_SyncTextureCopy(
+                from.cast(),
+                0,
+                to.cast(),
+                0,
+                bytes.next_multiple_of(COPY_UNIT) as u32,
+                r3d::TRANSFER_RAW_COPY,
+            );
         }
     }
 
@@ -116,7 +154,9 @@ fn alloc<T>(len: usize) -> Option<*mut T> {
 }
 
 fn mesh_alloc<T>(len: usize) -> Option<*mut T> {
-    let size = size_of::<T>().checked_mul(len.max(1))?.next_multiple_of(COPY_UNIT);
+    let size = size_of::<T>()
+        .checked_mul(len.max(1))?
+        .next_multiple_of(COPY_UNIT);
     // SAFETY: plain allocations, and a flush of the one in linear memory.
     let p = unsafe {
         let p = r3d::vramAlloc(size);
@@ -173,7 +213,10 @@ impl Transient {
     }
 
     fn take(&mut self, len: usize) -> Option<&mut [Vertex]> {
-        match self.buffers[self.used..].iter().position(|&(_, size)| size >= len) {
+        match self.buffers[self.used..]
+            .iter()
+            .position(|&(_, size)| size >= len)
+        {
             Some(i) => self.buffers.swap(self.used, self.used + i),
             None => {
                 let p = alloc::<Vertex>(len)?;
@@ -191,7 +234,14 @@ impl Transient {
         Some(unsafe { std::slice::from_raw_parts_mut(p, len) })
     }
 
-    fn skin(&mut self, id: MeshId, bind_pose: &[Vertex], skin: Option<Range>, list: &RenderList, assets: &AssetStore) -> Option<*mut Vertex> {
+    fn skin(
+        &mut self,
+        id: MeshId,
+        bind_pose: &[Vertex],
+        skin: Option<Range>,
+        list: &RenderList,
+        assets: &AssetStore,
+    ) -> Option<*mut Vertex> {
         let key = (id.0, skin.map(|r| (r.start, r.count)));
         if let Some(&p) = self.skinned.get(&key) {
             return Some(p);
@@ -235,34 +285,66 @@ pub struct Renderer3d {
 
 pub fn clear_color(engine: &Engine) -> Option<u32> {
     let c = scene_list(engine)?.settings.clear_color;
-    Some(rgba32(Color { r: c.x, g: c.y, b: c.z, a: c.w }))
+    Some(rgba32(Color {
+        r: c.x,
+        g: c.y,
+        b: c.z,
+        a: c.w,
+    }))
 }
 
 fn scene_list(engine: &Engine) -> Option<&RenderList> {
-    engine.services.get::<Frame3d>().filter(|f| f.active && f.main_enabled).map(|f| &f.main)
+    engine
+        .services
+        .get::<Frame3d>()
+        .filter(|f| f.active && f.main_enabled)
+        .map(|f| &f.main)
 }
 
 fn table_key(light: &Light) -> Light {
     let kind = match light.kind {
-        Kind::Directional { .. } => Kind::Directional { to_light: Vec3::ZERO },
-        Kind::Local { range, decay, cone, .. } => Kind::Local { position: Vec3::ZERO, range, decay, cone: cone.map(|c| Cone { axis: Vec3::ZERO, ..c }) },
+        Kind::Directional { .. } => Kind::Directional {
+            to_light: Vec3::ZERO,
+        },
+        Kind::Local {
+            range, decay, cone, ..
+        } => Kind::Local {
+            position: Vec3::ZERO,
+            range,
+            decay,
+            cone: cone.map(|c| Cone {
+                axis: Vec3::ZERO,
+                ..c
+            }),
+        },
     };
     Light { kind, ..*light }
 }
 
 impl Renderer3d {
     pub fn new() -> Option<Self> {
-        let words: &mut [u32] = Box::leak(SHADER.as_chunks::<4>().0.iter().map(|w| u32::from_le_bytes(*w)).collect());
+        let words: &mut [u32] = Box::leak(
+            SHADER
+                .as_chunks::<4>()
+                .0
+                .iter()
+                .map(|w| u32::from_le_bytes(*w))
+                .collect(),
+        );
         // SAFETY: after e3ds_init; the words outlive the shader.
         let step = unsafe { r3d::e3ds_r3d_init(words.as_mut_ptr(), size_of_val(words) as u32) };
         match step {
             0 => {}
             3 => {
-                log::error!("render3d: the fragment lighting did not set up, the 3D scene is not drawn");
+                log::error!(
+                    "render3d: the fragment lighting did not set up, the 3D scene is not drawn"
+                );
                 return None;
             }
             _ => {
-                log::error!("render3d: the shader did not load (step {step}), the 3D scene is not drawn");
+                log::error!(
+                    "render3d: the shader did not load (step {step}), the 3D scene is not drawn"
+                );
                 return None;
             }
         }
@@ -272,7 +354,11 @@ impl Renderer3d {
         };
         Some(Self {
             meshes: MeshCache::default(),
-            memory: MeshMemory { staging, half: 0, part: (std::ptr::null_mut(), 0) },
+            memory: MeshMemory {
+                staging,
+                half: 0,
+                part: (std::ptr::null_mut(), 0),
+            },
             scene: Scene::default(),
             slots: (0..SLOTS).map(|_| None).collect(),
             lights: Vec::with_capacity(SLOTS),
@@ -289,7 +375,9 @@ impl Renderer3d {
     pub fn prepare<G: Gpu<Texture = *mut C3dTex>>(&mut self, engine: &Engine, gpu: &G) {
         let assets = &engine.assets;
         self.meshes.begin_frame(&mut self.memory, assets);
-        let Some(list) = scene_list(engine) else { return };
+        let Some(list) = scene_list(engine) else {
+            return;
+        };
         scene::collect(list, assets, ASPECT, SLOTS, &mut self.scene);
         for item in &self.scene.items {
             let grid = match item.surface.texture {
@@ -303,7 +391,13 @@ impl Renderer3d {
         }
     }
 
-    pub fn draw<G: Gpu<Texture = *mut C3dTex>>(&mut self, engine: &Engine, gpu: &mut G, textures: &mut TextureCache<*mut C3dTex>, white: *mut C3dTex) {
+    pub fn draw<G: Gpu<Texture = *mut C3dTex>>(
+        &mut self,
+        engine: &Engine,
+        gpu: &mut G,
+        textures: &mut TextureCache<*mut C3dTex>,
+        white: *mut C3dTex,
+    ) {
         self.transient.begin_frame();
         if let Some(list) = scene_list(engine) {
             self.draw_scene(list, &engine.assets, gpu, textures, white);
@@ -311,18 +405,32 @@ impl Renderer3d {
         self.meshes.end_frame();
     }
 
-    fn draw_scene<G: Gpu<Texture = *mut C3dTex>>(&mut self, list: &RenderList, assets: &AssetStore, gpu: &mut G, textures: &mut TextureCache<*mut C3dTex>, white: *mut C3dTex) {
+    fn draw_scene<G: Gpu<Texture = *mut C3dTex>>(
+        &mut self,
+        list: &RenderList,
+        assets: &AssetStore,
+        gpu: &mut G,
+        textures: &mut TextureCache<*mut C3dTex>,
+        white: *mut C3dTex,
+    ) {
         let scale = light::exposure_scale(&list.settings);
         let view = self.scene.camera.view;
         self.set_lights(view, scale);
         let Some(hemisphere_texture) = self.hemisphere(gpu, scale) else {
             if !std::mem::replace(&mut self.warned_hemisphere, true) {
-                log::warn!("render3d: no memory for the hemisphere light's texture, the 3D scene is not drawn until there is");
+                log::warn!(
+                    "render3d: no memory for the hemisphere light's texture, the 3D scene is not drawn until there is"
+                );
             }
             return;
         };
         let up = view.transform_vector3(Vec3::Y) * (15.0 / 32.0);
-        let tilt = Mat4::from_cols(Vec4::new(0.0, -1.0, 0.0, 0.0), Vec4::new(1.0, 0.0, 0.0, 0.0), Vec4::Z, Vec4::new(0.0, 0.0, -1.0, 1.0));
+        let tilt = Mat4::from_cols(
+            Vec4::new(0.0, -1.0, 0.0, 0.0),
+            Vec4::new(1.0, 0.0, 0.0, 0.0),
+            Vec4::Z,
+            Vec4::new(0.0, 0.0, -1.0, 1.0),
+        );
         let projection = rows(tilt * self.scene.camera.projection);
         let mut far_projection = projection;
         far_projection[2] = projection[3].map(|w| -FAR_DEPTH * w);
@@ -343,7 +451,9 @@ impl Renderer3d {
                 Some(d) => drawn += u32::from(d),
                 None => {
                     if !std::mem::replace(&mut self.warned_full, true) {
-                        log::warn!("render3d: the GPU's command buffer is nearly full, the rest of the 3D scene is not drawn");
+                        log::warn!(
+                            "render3d: the GPU's command buffer is nearly full, the rest of the 3D scene is not drawn"
+                        );
                     }
                     break;
                 }
@@ -380,24 +490,42 @@ impl Renderer3d {
             if !matches!(cached, Some((l, s, _)) if *l == key && *s == scale) {
                 *cached = Some((key, scale, Slot::new(light, scale)));
             }
-            let Some((_, _, Some(slot))) = cached else { continue };
+            let Some((_, _, Some(slot))) = cached else {
+                continue;
+            };
             let (position, direction) = match light.kind {
-                Kind::Directional { to_light } => (view.transform_vector3(to_light).normalize_or(Vec3::Z).extend(0.0), Vec3::ZERO),
-                Kind::Local { position, cone, .. } => {
-                    (view.transform_point3(position).extend(1.0), cone.map_or(Vec3::ZERO, |c| view.transform_vector3(c.axis)))
-                }
+                Kind::Directional { to_light } => (
+                    view.transform_vector3(to_light)
+                        .normalize_or(Vec3::Z)
+                        .extend(0.0),
+                    Vec3::ZERO,
+                ),
+                Kind::Local { position, cone, .. } => (
+                    view.transform_point3(position).extend(1.0),
+                    cone.map_or(Vec3::ZERO, |c| view.transform_vector3(c.axis)),
+                ),
             };
             self.lights.push(LightParams {
                 position: position.to_array(),
                 direction: direction.to_array(),
                 color: slot.color,
-                spot: slot.spot.as_ref().map_or(std::ptr::null(), |l| l as *const Lut),
-                distance: slot.distance.as_ref().map_or(std::ptr::null(), |l| l as *const DistanceLut),
+                spot: slot
+                    .spot
+                    .as_ref()
+                    .map_or(std::ptr::null(), |l| l as *const Lut),
+                distance: slot
+                    .distance
+                    .as_ref()
+                    .map_or(std::ptr::null(), |l| l as *const DistanceLut),
             });
         }
     }
 
-    fn hemisphere<G: Gpu<Texture = *mut C3dTex>>(&mut self, gpu: &mut G, scale: f32) -> Option<*mut C3dTex> {
+    fn hemisphere<G: Gpu<Texture = *mut C3dTex>>(
+        &mut self,
+        gpu: &mut G,
+        scale: f32,
+    ) -> Option<*mut C3dTex> {
         let texels = lighting::hemisphere_texels(self.scene.lights.hemisphere, scale);
         let layout = crate::texture::layout(16, 8);
         let tex = match self.hemisphere {
@@ -405,8 +533,21 @@ impl Renderer3d {
             Some((tex, _)) => tex,
             None => gpu.create(layout, Format::Rgba8, Filtering::LINEAR)?,
         };
-        let pixels = (0..8).flat_map(|_| texels.iter().flatten().copied()).collect();
-        gpu.write_image(tex, layout, Format::Rgba8, &ember_core::ember_gfx::TextureData { width: 16, height: 8, pixels, ..Default::default() }, 0);
+        let pixels = (0..8)
+            .flat_map(|_| texels.iter().flatten().copied())
+            .collect();
+        gpu.write_image(
+            tex,
+            layout,
+            Format::Rgba8,
+            &ember_core::ember_gfx::TextureData {
+                width: 16,
+                height: 8,
+                pixels,
+                ..Default::default()
+            },
+            0,
+        );
         self.hemisphere = Some((tex, texels));
         Some(tex)
     }
@@ -422,7 +563,9 @@ impl Renderer3d {
         view: Mat4,
         scale: f32,
     ) -> Option<bool> {
-        let Some((buffers, bind_pose, parts)) = self.meshes.cached(item.mesh) else { return Some(false) };
+        let Some((buffers, bind_pose, parts)) = self.meshes.cached(item.mesh) else {
+            return Some(false);
+        };
         let cut = !parts.is_empty();
         let model_view = view * item.world;
         let normal = Mat3::from_mat4(model_view);
@@ -433,14 +576,19 @@ impl Renderer3d {
         let vertices = if bind_pose.is_empty() {
             buffers.vertices
         } else {
-            match self.transient.skin(item.mesh, bind_pose, item.skin, list, assets) {
+            match self
+                .transient
+                .skin(item.mesh, bind_pose, item.skin, list, assets)
+            {
                 Some(v) => v,
                 None => return Some(false),
             }
         };
         let s = &item.surface;
         let tiled = match s.texture {
-            Some(id) if cut => textures.tiles(&*gpu, assets, Source::Texture(id.0)).map(|tiles| (id, tiles)),
+            Some(id) if cut => textures
+                .tiles(&*gpu, assets, Source::Texture(id.0))
+                .map(|tiles| (id, tiles)),
             _ => None,
         };
         let texture = match s.texture {
@@ -453,19 +601,38 @@ impl Renderer3d {
         };
         let (texture, uv, wrap) = match texture {
             Some((tex, layout, sampler, tile)) => sampled(tex, layout, sampler, tile),
-            None => (std::ptr::null_mut(), [1.0, 1.0, 0.0, 0.0], [r3d::WRAP_CLAMP; 2]),
+            None => (
+                std::ptr::null_mut(),
+                [1.0, 1.0, 0.0, 0.0],
+                [r3d::WRAP_CLAMP; 2],
+            ),
         };
         let encode = |c: Vec3| c.to_array().map(srgb_encode);
         let byte = |c: f32| (c.clamp(0.0, 1.0) * 255.0 + 0.5) as u32;
         let packed = |[r, g, b]: [f32; 3]| byte(r) | byte(g) << 8 | byte(b) << 16 | 0xff << 24;
         let rgb = s.color.truncate();
-        let albedo = if s.lit { rgb * (1.0 - s.metallic.clamp(0.0, 1.0)) } else { rgb };
+        let albedo = if s.lit {
+            rgb * (1.0 - s.metallic.clamp(0.0, 1.0))
+        } else {
+            rgb
+        };
         let [r, g, b] = encode(albedo);
-        let specular = if s.lit { packed(encode(Vec3::splat(0.04).lerp(rgb, s.metallic.clamp(0.0, 1.0)))) } else { 0 };
+        let specular = if s.lit {
+            packed(encode(
+                Vec3::splat(0.04).lerp(rgb, s.metallic.clamp(0.0, 1.0)),
+            ))
+        } else {
+            0
+        };
         let mut params = DrawParams {
             model_view: rows(model_view),
             normal: [normal.row(0), normal.row(1), normal.row(2)].map(|r| r.extend(0.0).to_array()),
-            color: [r / 255.0, g / 255.0, b / 255.0, s.color.w.clamp(0.0, 1.0) / 255.0],
+            color: [
+                r / 255.0,
+                g / 255.0,
+                b / 255.0,
+                s.color.w.clamp(0.0, 1.0) / 255.0,
+            ],
             uv,
             specular,
             emissive: packed(encode(s.emissive * scale)),
@@ -473,7 +640,11 @@ impl Renderer3d {
             indices: buffers.indices,
             count: buffers.count,
             texture,
-            specular_lut: if s.lit { self.specular_lut(s.roughness) } else { std::ptr::null() },
+            specular_lut: if s.lit {
+                self.specular_lut(s.roughness)
+            } else {
+                std::ptr::null()
+            },
             blend: match s.blend {
                 Blend::Opaque => r3d::BLEND_OPAQUE,
                 Blend::Alpha => r3d::BLEND_ALPHA,
@@ -486,9 +657,12 @@ impl Renderer3d {
                 Cull::Front => r3d::CULL_FRONT_CCW,
                 Cull::None => r3d::CULL_NONE,
             },
-            depth: (u8::from(s.depth_test) * r3d::DEPTH_TEST) | (u8::from(s.depth_write) * r3d::DEPTH_WRITE),
+            depth: (u8::from(s.depth_test) * r3d::DEPTH_TEST)
+                | (u8::from(s.depth_write) * r3d::DEPTH_WRITE),
             lit: u8::from(s.lit),
-            alpha_ref: s.cutoff.map_or(0, |c| (c * 255.0).round().clamp(1.0, 255.0) as u8),
+            alpha_ref: s
+                .cutoff
+                .map_or(0, |c| (c * 255.0).round().clamp(1.0, 255.0) as u8),
             wrap,
             vertex_colors: u8::from(s.vertex_colors),
             far: u8::from(s.far),
@@ -497,13 +671,23 @@ impl Renderer3d {
             // SAFETY: the buffers, textures and tables stay alive until the GPU has finished the frame.
             return (unsafe { r3d::e3ds_r3d_draw(&params) } != 0).then_some(true);
         };
-        let (Some(data), Some((_, _, parts))) = (assets.textures.get(id), self.meshes.cached(item.mesh)) else { return Some(false) };
+        let (Some(data), Some((_, _, parts))) =
+            (assets.textures.get(id), self.meshes.cached(item.mesh))
+        else {
+            return Some(false);
+        };
         let mut textured = None;
         for part in parts {
             let tile = textures.tile(gpu, assets, id.0, part.tile);
             (params.texture, params.uv, params.wrap) = match tile {
-                Some((tex, layout)) => sampled(tex, layout, data.sampler, Some(tiles.map(part.tile))),
-                None => (std::ptr::null_mut(), [1.0, 1.0, 0.0, 0.0], [r3d::WRAP_CLAMP; 2]),
+                Some((tex, layout)) => {
+                    sampled(tex, layout, data.sampler, Some(tiles.map(part.tile)))
+                }
+                None => (
+                    std::ptr::null_mut(),
+                    [1.0, 1.0, 0.0, 0.0],
+                    [r3d::WRAP_CLAMP; 2],
+                ),
             };
             // SAFETY: within the mesh's buffers, which hold `first + count` vertices or indices.
             unsafe {
@@ -517,7 +701,13 @@ impl Renderer3d {
             let light = textured == Some(!params.texture.is_null());
             textured = Some(!params.texture.is_null());
             // SAFETY: as above.
-            let drawn = unsafe { if light { r3d::e3ds_r3d_draw_part(&params) } else { r3d::e3ds_r3d_draw(&params) } };
+            let drawn = unsafe {
+                if light {
+                    r3d::e3ds_r3d_draw_part(&params)
+                } else {
+                    r3d::e3ds_r3d_draw(&params)
+                }
+            };
             if drawn == 0 {
                 return None;
             }
@@ -534,31 +724,59 @@ impl Renderer3d {
         gpu: &mut G,
         textures: &mut TextureCache<*mut C3dTex>,
     ) -> Option<Option<(*mut C3dTex, Layout, Sampler, Option<[f32; 4]>)>> {
-        let Some(data) = assets.textures.get(id) else { return Some(None) };
+        let Some(data) = assets.textures.get(id) else {
+            return Some(None);
+        };
         let source = Source::Texture(id.0);
         let Some(tiles) = textures.tiles(&*gpu, assets, source) else {
-            return Some(textures.get(gpu, assets, &[], source).map(|(tex, layout)| (tex, layout, data.sampler, None)));
+            return Some(
+                textures
+                    .get(gpu, assets, &[], source)
+                    .map(|(tex, layout)| (tex, layout, data.sampler, None)),
+            );
         };
         let holding = assets.meshes.get(mesh).and_then(|m| {
-            let (low, high) = m.uv0.iter().fold((Vec2::MAX, Vec2::MIN), |(low, high), &uv| (low.min(uv), high.max(uv)));
-            tiles.holding([low.x, low.y, high.x, high.y]).filter(|_| !m.uv0.is_empty())
+            let (low, high) = m
+                .uv0
+                .iter()
+                .fold((Vec2::MAX, Vec2::MIN), |(low, high), &uv| {
+                    (low.min(uv), high.max(uv))
+                });
+            tiles
+                .holding([low.x, low.y, high.x, high.y])
+                .filter(|_| !m.uv0.is_empty())
         });
         let Some((tile, map)) = holding else {
             if !std::mem::replace(&mut self.warned_tiles, true) {
-                log::warn!("render3d: a skinned mesh samples {} across the edges of its tiles, or has no UVs: such meshes are not drawn", data.name);
+                log::warn!(
+                    "render3d: a skinned mesh samples {} across the edges of its tiles, or has no UVs: such meshes are not drawn",
+                    data.name
+                );
             }
             return None;
         };
-        Some(textures.tile(gpu, assets, id.0, tile).map(|(tex, layout)| (tex, layout, data.sampler, Some(map))))
+        Some(
+            textures
+                .tile(gpu, assets, id.0, tile)
+                .map(|(tex, layout)| (tex, layout, data.sampler, Some(map))),
+        )
     }
 
     fn specular_lut(&mut self, roughness: f32) -> *const Lut {
         let step = (roughness.clamp(0.0, 1.0) * 31.0).round() as u8;
-        &**self.specular.entry(step).or_insert_with(|| Box::new(lighting::specular_lut(f32::from(step) / 31.0)))
+        &**self
+            .specular
+            .entry(step)
+            .or_insert_with(|| Box::new(lighting::specular_lut(f32::from(step) / 31.0)))
     }
 }
 
-fn sampled(tex: *mut C3dTex, layout: Layout, sampler: Sampler, tile: Option<[f32; 4]>) -> (*mut C3dTex, [f32; 4], [u8; 2]) {
+fn sampled(
+    tex: *mut C3dTex,
+    layout: Layout,
+    sampler: Sampler,
+    tile: Option<[f32; 4]>,
+) -> (*mut C3dTex, [f32; 4], [u8; 2]) {
     let (u, v) = layout.uv(1.0, 1.0);
     let mode = |wrap: Wrap, image: u32, side: u32| match wrap {
         _ if image != side || tile.is_some() => r3d::WRAP_CLAMP,
@@ -566,7 +784,10 @@ fn sampled(tex: *mut C3dTex, layout: Layout, sampler: Sampler, tile: Option<[f32
         Wrap::MirrorRepeat => r3d::WRAP_MIRROR,
         Wrap::ClampToEdge => r3d::WRAP_CLAMP,
     };
-    let wrap = [mode(sampler.wrap_u, layout.image_width, layout.width), mode(sampler.wrap_v, layout.image_height, layout.height)];
+    let wrap = [
+        mode(sampler.wrap_u, layout.image_width, layout.width),
+        mode(sampler.wrap_v, layout.image_height, layout.height),
+    ];
     let [su, sv, ou, ov] = tile.unwrap_or([1.0, 1.0, 0.0, 0.0]);
     (tex, [u * su, -v * sv, u * ou, 1.0 - v * ov], wrap)
 }

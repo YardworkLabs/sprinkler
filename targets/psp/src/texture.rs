@@ -39,9 +39,14 @@ pub fn glyphs(pixels: &[u8], width: u32, [x, y, w, h]: [u32; 4], layout: Layout,
     let right = x.saturating_add(w).min(width).min(layout.width);
     let bottom = y.saturating_add(h).min(layout.height);
     for row in y..bottom {
-        let Some(line) = pixels.get(row as usize * width as usize..) else { return };
+        let Some(line) = pixels.get(row as usize * width as usize..) else {
+            return;
+        };
         for column in x..right {
-            if let (Some(&coverage), Some(texel)) = (line.get(column as usize), out.get_mut(swizzled(column, row, layout.width))) {
+            if let (Some(&coverage), Some(texel)) = (
+                line.get(column as usize),
+                out.get_mut(swizzled(column, row, layout.width)),
+            ) {
                 *texel = coverage;
             }
         }
@@ -49,7 +54,12 @@ pub fn glyphs(pixels: &[u8], width: u32, [x, y, w, h]: [u32; 4], layout: Layout,
 }
 
 pub fn premultiply(rgba: &[u8], out: &mut [u8]) {
-    for (texel, to) in rgba.as_chunks::<4>().0.iter().zip(out.as_chunks_mut::<4>().0) {
+    for (texel, to) in rgba
+        .as_chunks::<4>()
+        .0
+        .iter()
+        .zip(out.as_chunks_mut::<4>().0)
+    {
         let a = u32::from(texel[3]);
         let scale = |c: u8| ((u32::from(c) * a + 127) / 255) as u8;
         *to = [scale(texel[0]), scale(texel[1]), scale(texel[2]), texel[3]];
@@ -64,13 +74,21 @@ mod tests {
 
     #[test]
     fn blocks_are_16_bytes_by_8_rows_along_each_band() {
-        let order: Vec<_> = [(0, 0), (15, 0), (0, 1), (15, 7), (16, 0), (0, 8), (31, 15)].iter().map(|&(x, y)| swizzled(x, y, 32)).collect();
+        let order: Vec<_> = [(0, 0), (15, 0), (0, 1), (15, 7), (16, 0), (0, 8), (31, 15)]
+            .iter()
+            .map(|&(x, y)| swizzled(x, y, 32))
+            .collect();
         assert_eq!(order, [0, 15, 16, 127, 128, 256, 511]);
     }
 
     #[test]
     fn rgba_texels_are_swizzled_and_padding_repeats_the_edge() {
-        let data = TextureData { width: 2, height: 2, pixels: vec![1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16], ..Default::default() };
+        let data = TextureData {
+            width: 2,
+            height: 2,
+            pixels: vec![1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16],
+            ..Default::default()
+        };
         let layout = layout(2, 2);
         assert_eq!((layout.width, layout.height), (16, 16));
         let mut out = vec![0; layout.byte_len()];
@@ -79,10 +97,26 @@ mod tests {
             let at = swizzled(x * 4, row, 64);
             [out[at], out[at + 1], out[at + 2], out[at + 3]]
         };
-        assert_eq!(&out[..12], &[1, 2, 3, 4, 5, 6, 7, 8, 5, 6, 7, 8], "four texels a block row");
-        assert_eq!(&out[16..20], &[9, 10, 11, 12], "row 1 is the block's next 16 bytes");
-        assert_eq!(texel(9, 1), [13, 14, 15, 16], "the right edge repeats in the next block");
-        assert_eq!(texel(1, 12), [13, 14, 15, 16], "the bottom edge repeats in the next band");
+        assert_eq!(
+            &out[..12],
+            &[1, 2, 3, 4, 5, 6, 7, 8, 5, 6, 7, 8],
+            "four texels a block row"
+        );
+        assert_eq!(
+            &out[16..20],
+            &[9, 10, 11, 12],
+            "row 1 is the block's next 16 bytes"
+        );
+        assert_eq!(
+            texel(9, 1),
+            [13, 14, 15, 16],
+            "the right edge repeats in the next block"
+        );
+        assert_eq!(
+            texel(1, 12),
+            [13, 14, 15, 16],
+            "the bottom edge repeats in the next band"
+        );
         assert_eq!(super::layout(5000, 1).width, 512);
     }
 
@@ -95,10 +129,24 @@ mod tests {
         for row in 0..16 {
             for x in 0..32 {
                 let inside = (14..18).contains(&x) && (6..9).contains(&row);
-                assert_eq!(out[swizzled(x, row, 32)], if inside { pixels[(row * 32 + x) as usize] } else { 7 }, "texel ({x}, {row})");
+                assert_eq!(
+                    out[swizzled(x, row, 32)],
+                    if inside {
+                        pixels[(row * 32 + x) as usize]
+                    } else {
+                        7
+                    },
+                    "texel ({x}, {row})"
+                );
             }
         }
-        let full = Mask { size: (10, 3), rect: [0.0, 0.0, 10.0, 3.0], radii: [0.0; 4], widths: [0.0; 4], plane: Plane::Fill };
+        let full = Mask {
+            size: (10, 3),
+            rect: [0.0, 0.0, 10.0, 3.0],
+            radii: [0.0; 4],
+            widths: [0.0; 4],
+            plane: Plane::Fill,
+        };
         let layout = super::layout(10, 3);
         let mut out = vec![9; layout.texels()];
         mask(&full, layout, &mut out);
@@ -115,7 +163,11 @@ mod tests {
         glyphs(&pixels, 16, [12, 12, u32::MAX, u32::MAX], layout, &mut out);
         assert_eq!(out.iter().filter(|&&c| c == 5).count(), 16);
         glyphs(&pixels[..10], 16, [0, 0, 16, 16], layout, &mut out);
-        assert_eq!(out.iter().filter(|&&c| c == 5).count(), 26, "only the first row's ten pixels exist");
+        assert_eq!(
+            out.iter().filter(|&&c| c == 5).count(),
+            26,
+            "only the first row's ten pixels exist"
+        );
         let mut short = vec![0; 8];
         glyphs(&pixels, 16, [0, 0, 16, 16], layout, &mut short);
         assert_eq!(short, [5; 8]);

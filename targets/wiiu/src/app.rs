@@ -31,7 +31,11 @@ impl Host for WiiU {
 
     fn assets(&mut self) -> GameResult<Assets> {
         let bytes: &'static [u8] = include_bytes!(env!("EMBER_WIIU_PACK_FILE"));
-        Ok(if bytes.is_empty() { Assets::Dir(crate::CONTENT.into()) } else { Assets::Pack(bytes) })
+        Ok(if bytes.is_empty() {
+            Assets::Dir(crate::CONTENT.into())
+        } else {
+            Assets::Pack(bytes)
+        })
     }
 
     fn storage_dir(&mut self, project: &str) -> Option<PathBuf> {
@@ -66,7 +70,10 @@ impl Host for WiiU {
     fn render(&mut self, engine: &mut Engine, frame: &FrameInfo) -> GameResult {
         let number = frame.index + 1;
         if let Some(tga) = self.renderer.render(engine, self.dumps.contains(&number)) {
-            ember_host::dump::save(&PathBuf::from(crate::DUMP_DIR).join(format!("frame-{number}.tga")), &tga);
+            ember_host::dump::save(
+                &PathBuf::from(crate::DUMP_DIR).join(format!("frame-{number}.tga")),
+                &tga,
+            );
         }
         Ok(())
     }
@@ -77,7 +84,12 @@ impl Host for WiiU {
 
     fn memory(&self) -> Option<String> {
         let m = sys::memory();
-        Some(format!("heap {} KiB in use of {} KiB taken; MEM2 {} MiB", m.heap_used >> 10, m.heap_reserved >> 10, m.mem2_size >> 20))
+        Some(format!(
+            "heap {} KiB in use of {} KiB taken; MEM2 {} MiB",
+            m.heap_used >> 10,
+            m.heap_reserved >> 10,
+            m.mem2_size >> 20
+        ))
     }
 }
 
@@ -122,7 +134,10 @@ fn play(gfx: &sys::Gfx, load: impl FnOnce() -> GameResult<ScriptModule>) -> bool
         pads: sys::Pads::start(),
         controls: Controls::default(),
         input: Input::default(),
-        touch_scale: Vec2::new(target.x / input::TOUCH_SIZE.x, target.y / input::TOUCH_SIZE.y),
+        touch_scale: Vec2::new(
+            target.x / input::TOUCH_SIZE.x,
+            target.y / input::TOUCH_SIZE.y,
+        ),
         dumps: ember_host::dump::frame_list(option_env!("EMBER_WIIU_DUMP_FRAMES").unwrap_or("")),
     };
     let exit = ember_host::run(&mut host, load);

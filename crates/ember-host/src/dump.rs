@@ -1,7 +1,9 @@
 use std::path::Path;
 
 pub fn frame_list(list: &str) -> Vec<u64> {
-    list.split(',').filter_map(|n| n.trim().parse().ok()).collect()
+    list.split(',')
+        .filter_map(|n| n.trim().parse().ok())
+        .collect()
 }
 
 pub fn tga(width: u16, height: u16, rgb: impl Fn(usize, usize) -> [u8; 3]) -> Vec<u8> {

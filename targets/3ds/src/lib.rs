@@ -1,19 +1,19 @@
 pub mod audio;
+pub mod cache;
 pub mod citro;
 pub mod cooked;
-pub mod cache;
 #[cfg(feature = "render3d")]
 pub mod cut;
+pub mod input;
+#[cfg(feature = "render3d")]
+pub mod lighting;
 #[cfg(feature = "render3d")]
 pub mod mesh_cache;
-#[cfg(feature = "render3d")]
-pub mod skin;
-pub mod input;
 #[cfg(feature = "replay")]
 pub mod replay;
 pub mod second_screen;
 #[cfg(feature = "render3d")]
-pub mod lighting;
+pub mod skin;
 pub mod texture;
 
 #[cfg(target_os = "horizon")]

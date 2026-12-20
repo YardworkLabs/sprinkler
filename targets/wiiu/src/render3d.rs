@@ -39,11 +39,26 @@ impl cache::Gpu for Mem2 {
     type Index = u32;
 
     fn color(linear: Vec4) -> [u8; 4] {
-        rgba32(Color { r: linear.x, g: linear.y, b: linear.z, a: linear.w }).to_le_bytes()
+        rgba32(Color {
+            r: linear.x,
+            g: linear.y,
+            b: linear.z,
+            a: linear.w,
+        })
+        .to_le_bytes()
     }
 
-    fn create(&mut self, vertices: &[Vertex], indices: Option<&[u32]>, skinned: bool) -> Option<Buffers> {
-        let v = if skinned { std::ptr::null_mut() } else { self.upload(vertices)? };
+    fn create(
+        &mut self,
+        vertices: &[Vertex],
+        indices: Option<&[u32]>,
+        skinned: bool,
+    ) -> Option<Buffers> {
+        let v = if skinned {
+            std::ptr::null_mut()
+        } else {
+            self.upload(vertices)?
+        };
         let (indices, count) = match indices {
             Some(indices) => match self.upload(indices) {
                 Some(i) => (i, indices.len()),
@@ -55,7 +70,12 @@ impl cache::Gpu for Mem2 {
             },
             None => (std::ptr::null_mut(), vertices.len() / 3 * 3),
         };
-        Some(Buffers { vertices: v, vertex_count: vertices.len() as u32, indices, count: count as u32 })
+        Some(Buffers {
+            vertices: v,
+            vertex_count: vertices.len() as u32,
+            indices,
+            count: count as u32,
+        })
     }
 
     fn free(&mut self, mesh: Buffers) {
@@ -140,7 +160,14 @@ impl Drop for Scratch {
 
 impl Scratch {
     fn new() -> Self {
-        Self { block: std::ptr::null_mut(), size: 0, used: 0, retired: Vec::new(), skinned: HashMap::new(), warned_full: false }
+        Self {
+            block: std::ptr::null_mut(),
+            size: 0,
+            used: 0,
+            retired: Vec::new(),
+            skinned: HashMap::new(),
+            warned_full: false,
+        }
     }
 
     fn begin_frame(&mut self) {
@@ -153,13 +180,17 @@ impl Scratch {
     }
 
     fn take(&mut self, len: usize) -> Option<&mut [Vertex]> {
-        let bytes = len.checked_mul(size_of::<Vertex>())?.checked_next_multiple_of(ALIGN)?;
+        let bytes = len
+            .checked_mul(size_of::<Vertex>())?
+            .checked_next_multiple_of(ALIGN)?;
         let needed = self.used.checked_add(bytes)?;
         if needed > self.size {
             let size = needed.checked_next_power_of_two()?.max(MIN_SCRATCH);
             let Some(block) = alloc(size) else {
                 if !std::mem::replace(&mut self.warned_full, true) {
-                    log::warn!("render3d: no memory for {size} bytes of skinned vertices, skinned meshes are left out");
+                    log::warn!(
+                        "render3d: no memory for {size} bytes of skinned vertices, skinned meshes are left out"
+                    );
                 }
                 return None;
             };
@@ -172,12 +203,21 @@ impl Scratch {
         }
         // SAFETY: `used + bytes` is within the block, `used` a multiple of ALIGN, and no earlier take of this frame
         // overlaps it.
-        let out = unsafe { std::slice::from_raw_parts_mut(self.block.add(self.used).cast::<Vertex>(), len) };
+        let out = unsafe {
+            std::slice::from_raw_parts_mut(self.block.add(self.used).cast::<Vertex>(), len)
+        };
         self.used += bytes;
         Some(out)
     }
 
-    fn skin(&mut self, id: MeshId, bind_pose: &[Vertex], skin: Option<Range>, list: &RenderList, assets: &AssetStore) -> Option<*mut Vertex> {
+    fn skin(
+        &mut self,
+        id: MeshId,
+        bind_pose: &[Vertex],
+        skin: Option<Range>,
+        list: &RenderList,
+        assets: &AssetStore,
+    ) -> Option<*mut Vertex> {
         let key = (id.0, skin.map(|r| (r.start, r.count)));
         if let Some(&p) = self.skinned.get(&key) {
             return Some(p);
@@ -185,7 +225,9 @@ impl Scratch {
         let joints = match skin {
             Some(r) => {
                 let start = r.start as usize;
-                let joints = list.joint_matrices.get(start..start.checked_add(r.count as usize)?)?;
+                let joints = list
+                    .joint_matrices
+                    .get(start..start.checked_add(r.count as usize)?)?;
                 Some((assets.meshes.get(id)?, joints))
             }
             None => None,
@@ -213,11 +255,20 @@ pub struct Renderer3d {
 
 pub fn clear_color(engine: &Engine) -> Option<u32> {
     let c = scene_list(engine)?.settings.clear_color;
-    Some(rgba32(Color { r: c.x, g: c.y, b: c.z, a: c.w }))
+    Some(rgba32(Color {
+        r: c.x,
+        g: c.y,
+        b: c.z,
+        a: c.w,
+    }))
 }
 
 fn scene_list(engine: &Engine) -> Option<&RenderList> {
-    engine.services.get::<Frame3d>().filter(|f| f.active && f.main_enabled).map(|f| &f.main)
+    engine
+        .services
+        .get::<Frame3d>()
+        .filter(|f| f.active && f.main_enabled)
+        .map(|f| &f.main)
 }
 
 impl Renderer3d {
@@ -227,7 +278,14 @@ impl Renderer3d {
             log::error!("render3d: the shaders did not load, the 3D scene is not drawn");
             return None;
         }
-        Some(Self { meshes: MeshCache::default(), mem2: Mem2::default(), scene: Scene::default(), scratch: Scratch::new(), drawn: 0, logged: false })
+        Some(Self {
+            meshes: MeshCache::default(),
+            mem2: Mem2::default(),
+            scene: Scene::default(),
+            scratch: Scratch::new(),
+            drawn: 0,
+            logged: false,
+        })
     }
 
     pub fn draw<G: Gpu<Texture = *mut EwiiuTexture>>(
@@ -259,11 +317,21 @@ impl Renderer3d {
         scene::collect(list, assets, aspect, SLOTS, &mut self.scene);
         let camera = self.scene.camera;
         let mut params = SceneParams {
-            projection: [uniforms::opengl_depth(camera.projection), uniforms::far_layer(camera.projection)].map(|m| m.to_cols_array()),
+            projection: [
+                uniforms::opengl_depth(camera.projection),
+                uniforms::far_layer(camera.projection),
+            ]
+            .map(|m| m.to_cols_array()),
             lights: [[0.0; 4]; 32],
             scene: uniforms::scene(&self.scene, &list.settings),
         };
-        for (slot, light) in params.lights.as_chunks_mut::<4>().0.iter_mut().zip(&self.scene.lights.lights) {
+        for (slot, light) in params
+            .lights
+            .as_chunks_mut::<4>()
+            .0
+            .iter_mut()
+            .zip(&self.scene.lights.lights)
+        {
             *slot = uniforms::light(light, camera.view);
         }
         // SAFETY: GX2 is up and a frame is open; the shim copies the values into the command buffer.
@@ -298,7 +366,9 @@ impl Renderer3d {
         textures: &mut TextureCache<*mut EwiiuTexture>,
         white: (*mut EwiiuTexture, Layout),
     ) -> bool {
-        let Some((buffers, bind_pose)) = self.meshes.get(&mut self.mem2, assets, item.mesh) else { return false };
+        let Some((buffers, bind_pose)) = self.meshes.get(&mut self.mem2, assets, item.mesh) else {
+            return false;
+        };
         let model_view = self.scene.camera.view * item.world;
         let normal = Mat3::from_mat4(model_view);
         if buffers.count == 0 || normal.determinant().abs() < 1e-12 {
@@ -308,13 +378,21 @@ impl Renderer3d {
         let vertices = if bind_pose.is_empty() {
             buffers.vertices
         } else {
-            match self.scratch.skin(item.mesh, bind_pose, item.skin, list, assets) {
+            match self
+                .scratch
+                .skin(item.mesh, bind_pose, item.skin, list, assets)
+            {
                 Some(v) => v,
                 None => return false,
             }
         };
         let s = &item.surface;
-        let texture = s.texture.and_then(|id| Some((textures.get(gpu, assets, &[], Source::Texture(id.0))?, assets.textures.get(id)?.sampler)));
+        let texture = s.texture.and_then(|id| {
+            Some((
+                textures.get(gpu, assets, &[], Source::Texture(id.0))?,
+                assets.textures.get(id)?.sampler,
+            ))
+        });
         let ((texture, layout), wrap) = match texture {
             Some(((tex, layout), sampler)) => {
                 let mode = |wrap, image, side| match uniforms::wrap(wrap, image, side) {
@@ -322,7 +400,13 @@ impl Renderer3d {
                     Wrap::MirrorRepeat => r3d::WRAP_MIRROR,
                     Wrap::ClampToEdge => r3d::WRAP_CLAMP,
                 };
-                ((tex, layout), [mode(sampler.wrap_u, layout.image_width, layout.width), mode(sampler.wrap_v, layout.image_height, layout.height)])
+                (
+                    (tex, layout),
+                    [
+                        mode(sampler.wrap_u, layout.image_width, layout.width),
+                        mode(sampler.wrap_v, layout.image_height, layout.height),
+                    ],
+                )
             }
             None => (white, [r3d::WRAP_CLAMP; 2]),
         };
@@ -330,12 +414,17 @@ impl Renderer3d {
         let model_view = model_view.to_cols_array_2d();
         let normal = normal.to_cols_array_2d().map(|c| [c[0], c[1], c[2], 0.0]);
         let mut params = DrawParams {
-            vertex: [model_view[0], model_view[1], model_view[2], model_view[3], normal[0], normal[1], normal[2], s.color.to_array(), [
-                u,
-                v,
-                flag(s.vertex_colors),
-                0.0,
-            ]],
+            vertex: [
+                model_view[0],
+                model_view[1],
+                model_view[2],
+                model_view[3],
+                normal[0],
+                normal[1],
+                normal[2],
+                s.color.to_array(),
+                [u, v, flag(s.vertex_colors), 0.0],
+            ],
             material: uniforms::material(s),
             vertices,
             indices: buffers.indices,
@@ -350,7 +439,8 @@ impl Renderer3d {
                 Blend::Multiply => r3d::BLEND_MULTIPLY,
             },
             cull: r3d::CULL_BACK,
-            depth: (u8::from(s.depth_test) * r3d::DEPTH_TEST) | (u8::from(s.depth_write) * r3d::DEPTH_WRITE),
+            depth: (u8::from(s.depth_test) * r3d::DEPTH_TEST)
+                | (u8::from(s.depth_write) * r3d::DEPTH_WRITE),
             far: u8::from(s.far),
             wrap,
         };

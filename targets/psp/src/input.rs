@@ -34,7 +34,14 @@ const BUTTONS: [(u32, GamepadButton); 12] = [
 pub const PAD: u64 = 0;
 pub const PAD_NAME: &str = "PSP";
 
-static PSP: Layout = Layout { name: PAD_NAME, vendor_id: SONY_VENDOR_ID, product_id: 0, capabilities: 0, buttons: &BUTTONS, axes: &[GamepadAxis::LeftX, GamepadAxis::LeftY] };
+static PSP: Layout = Layout {
+    name: PAD_NAME,
+    vendor_id: SONY_VENDOR_ID,
+    product_id: 0,
+    capabilities: 0,
+    buttons: &BUTTONS,
+    axes: &[GamepadAxis::LeftX, GamepadAxis::LeftY],
+};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Pad {
@@ -45,7 +52,11 @@ pub struct Pad {
 impl Pad {
     pub fn reading(&self) -> [Reading; 1] {
         let [x, y] = self.stick;
-        [Reading::new(&PSP, self.buttons, &[byte_axis(x), -byte_axis(y)])]
+        [Reading::new(
+            &PSP,
+            self.buttons,
+            &[byte_axis(x), -byte_axis(y)],
+        )]
     }
 }
 
@@ -57,7 +68,10 @@ mod tests {
 
     use super::*;
 
-    const REST: Pad = Pad { buttons: 0, stick: [128; 2] };
+    const REST: Pad = Pad {
+        buttons: 0,
+        stick: [128; 2],
+    };
 
     fn scan(controls: &mut Controls, pad: Pad) -> Vec<Event> {
         let mut events = Vec::new();
@@ -69,7 +83,18 @@ mod tests {
     fn the_first_scan_connects_a_sony_pad() {
         let mut controls = Controls::default();
         let events = scan(&mut controls, REST);
-        assert!(matches!(&events[..], [Event::GamepadConnected { device: PAD, vendor_id: 0x054c, rumble: false, .. }]), "{events:?}");
+        assert!(
+            matches!(
+                &events[..],
+                [Event::GamepadConnected {
+                    device: PAD,
+                    vendor_id: 0x054c,
+                    rumble: false,
+                    ..
+                }]
+            ),
+            "{events:?}"
+        );
         assert!(scan(&mut controls, REST).is_empty());
     }
 
@@ -77,19 +102,44 @@ mod tests {
     fn buttons_report_changes_by_position() {
         let mut controls = Controls::default();
         scan(&mut controls, REST);
-        let held = Pad { buttons: buttons::CROSS | buttons::R | buttons::START, ..REST };
+        let held = Pad {
+            buttons: buttons::CROSS | buttons::R | buttons::START,
+            ..REST
+        };
         assert_eq!(
             scan(&mut controls, held),
             [
-                Event::GamepadButton { device: PAD, button: GamepadButton::South, pressed: true },
-                Event::GamepadButton { device: PAD, button: GamepadButton::RightBumper, pressed: true },
-                Event::GamepadButton { device: PAD, button: GamepadButton::Start, pressed: true },
+                Event::GamepadButton {
+                    device: PAD,
+                    button: GamepadButton::South,
+                    pressed: true
+                },
+                Event::GamepadButton {
+                    device: PAD,
+                    button: GamepadButton::RightBumper,
+                    pressed: true
+                },
+                Event::GamepadButton {
+                    device: PAD,
+                    button: GamepadButton::Start,
+                    pressed: true
+                },
             ]
         );
         assert!(scan(&mut controls, held).is_empty());
         assert_eq!(
-            scan(&mut controls, Pad { buttons: buttons::R | buttons::START, ..REST }),
-            [Event::GamepadButton { device: PAD, button: GamepadButton::South, pressed: false }]
+            scan(
+                &mut controls,
+                Pad {
+                    buttons: buttons::R | buttons::START,
+                    ..REST
+                }
+            ),
+            [Event::GamepadButton {
+                device: PAD,
+                button: GamepadButton::South,
+                pressed: false
+            }]
         );
     }
 
@@ -98,12 +148,39 @@ mod tests {
         let mut controls = Controls::default();
         scan(&mut controls, REST);
         assert_eq!(
-            scan(&mut controls, Pad { buttons: 0, stick: [255, 0] }),
+            scan(
+                &mut controls,
+                Pad {
+                    buttons: 0,
+                    stick: [255, 0]
+                }
+            ),
             [
-                Event::GamepadAxis { device: PAD, axis: GamepadAxis::LeftX, value: 1.0 },
-                Event::GamepadAxis { device: PAD, axis: GamepadAxis::LeftY, value: 1.0 },
+                Event::GamepadAxis {
+                    device: PAD,
+                    axis: GamepadAxis::LeftX,
+                    value: 1.0
+                },
+                Event::GamepadAxis {
+                    device: PAD,
+                    axis: GamepadAxis::LeftY,
+                    value: 1.0
+                },
             ]
         );
-        assert_eq!(scan(&mut controls, Pad { buttons: 0, stick: [255, 128] }), [Event::GamepadAxis { device: PAD, axis: GamepadAxis::LeftY, value: 0.0 }]);
+        assert_eq!(
+            scan(
+                &mut controls,
+                Pad {
+                    buttons: 0,
+                    stick: [255, 128]
+                }
+            ),
+            [Event::GamepadAxis {
+                device: PAD,
+                axis: GamepadAxis::LeftY,
+                value: 0.0
+            }]
+        );
     }
 }

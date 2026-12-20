@@ -117,14 +117,36 @@ const GAMECUBE: [(u32, GamepadButton); 12] = [
 
 const WII_REMOTE_PRODUCT_ID: u32 = 0x0306;
 
-const AXES: [GamepadAxis; 6] = [GamepadAxis::LeftX, GamepadAxis::LeftY, GamepadAxis::RightX, GamepadAxis::RightY, GamepadAxis::LeftTrigger, GamepadAxis::RightTrigger];
+const AXES: [GamepadAxis; 6] = [
+    GamepadAxis::LeftX,
+    GamepadAxis::LeftY,
+    GamepadAxis::RightX,
+    GamepadAxis::RightY,
+    GamepadAxis::LeftTrigger,
+    GamepadAxis::RightTrigger,
+];
 
-const fn layout(name: &'static str, product_id: u32, buttons: &'static [(u32, GamepadButton)]) -> Layout {
-    Layout { name, vendor_id: NINTENDO_VENDOR_ID, product_id, capabilities: 0, buttons, axes: &AXES }
+const fn layout(
+    name: &'static str,
+    product_id: u32,
+    buttons: &'static [(u32, GamepadButton)],
+) -> Layout {
+    Layout {
+        name,
+        vendor_id: NINTENDO_VENDOR_ID,
+        product_id,
+        capabilities: 0,
+        buttons,
+        axes: &AXES,
+    }
 }
 
 static REMOTE_LAYOUT: Layout = layout("Wii Remote", WII_REMOTE_PRODUCT_ID, &WII_REMOTE);
-static NUNCHUK_LAYOUT: Layout = layout("Wii Remote and Nunchuk", WII_REMOTE_PRODUCT_ID, &WII_REMOTE_AND_NUNCHUK);
+static NUNCHUK_LAYOUT: Layout = layout(
+    "Wii Remote and Nunchuk",
+    WII_REMOTE_PRODUCT_ID,
+    &WII_REMOTE_AND_NUNCHUK,
+);
 static CLASSIC_LAYOUT: Layout = layout("Classic Controller", WII_REMOTE_PRODUCT_ID, &CLASSIC);
 static GAMECUBE_LAYOUT: Layout = layout("GameCube Controller", 0, &GAMECUBE);
 
@@ -141,14 +163,27 @@ fn identity(pad: &Pad) -> Option<&'static Layout> {
 fn axes(pad: &Pad) -> [f32; 6] {
     let [lx, ly, rx, ry] = pad.sticks;
     let [lt, rt] = pad.triggers;
-    let held = |expansion: u8, bit: u32| pad.kind == PAD_WII_REMOTE && pad.expansion == expansion && pad.buttons & bit != 0;
-    let lt = if held(wpad::EXP_NUNCHUK, wpad::NUNCHUK_Z) || held(wpad::EXP_CLASSIC, wpad::CLASSIC_L) { 1.0 } else { lt };
-    let rt = if held(wpad::EXP_CLASSIC, wpad::CLASSIC_R) { 1.0 } else { rt };
+    let held = |expansion: u8, bit: u32| {
+        pad.kind == PAD_WII_REMOTE && pad.expansion == expansion && pad.buttons & bit != 0
+    };
+    let lt = if held(wpad::EXP_NUNCHUK, wpad::NUNCHUK_Z) || held(wpad::EXP_CLASSIC, wpad::CLASSIC_L)
+    {
+        1.0
+    } else {
+        lt
+    };
+    let rt = if held(wpad::EXP_CLASSIC, wpad::CLASSIC_R) {
+        1.0
+    } else {
+        rt
+    };
     [lx, ly, rx, ry, lt, rt]
 }
 
 fn reading(pad: &Pad) -> Reading {
-    identity(pad).map_or_else(Reading::default, |layout| Reading::new(layout, pad.buttons, &axes(pad)))
+    identity(pad).map_or_else(Reading::default, |layout| {
+        Reading::new(layout, pad.buttons, &axes(pad))
+    })
 }
 
 #[derive(Default)]
@@ -160,13 +195,18 @@ pub struct Controls {
 impl Controls {
     pub fn events(&mut self, pads: [Pad; 8], mut push: impl FnMut(Event)) {
         self.pads.events(&pads.each_ref().map(reading), &mut push);
-        let pointer = pads.iter().find(|pad| pad.kind == PAD_WII_REMOTE && pad.ir_valid != 0).map(|pad| pad.ir);
+        let pointer = pads
+            .iter()
+            .find(|pad| pad.kind == PAD_WII_REMOTE && pad.ir_valid != 0)
+            .map(|pad| pad.ir);
         match (std::mem::replace(&mut self.pointer, pointer), pointer) {
             (None, Some([x, y])) => {
                 push(Event::PointerEntered);
                 push(Event::PointerMoved(Vec2::new(x, y)));
             }
-            (Some(was), Some([x, y])) if was != [x, y] => push(Event::PointerMoved(Vec2::new(x, y))),
+            (Some(was), Some([x, y])) if was != [x, y] => {
+                push(Event::PointerMoved(Vec2::new(x, y)))
+            }
             (Some(_), None) => push(Event::PointerLeft),
             _ => {}
         }
@@ -184,7 +224,12 @@ mod tests {
     }
 
     fn remote(buttons: u32, expansion: u8) -> Pad {
-        Pad { kind: PAD_WII_REMOTE, expansion, buttons, ..Pad::default() }
+        Pad {
+            kind: PAD_WII_REMOTE,
+            expansion,
+            buttons,
+            ..Pad::default()
+        }
     }
 
     fn only(index: usize, pad: Pad) -> [Pad; 8] {
@@ -197,30 +242,93 @@ mod tests {
     fn a_wii_remote_connects_and_reports_its_buttons() {
         let mut controls = Controls::default();
         let events = scan(&mut controls, only(0, remote(0, 0)));
-        assert!(matches!(&events[..], [Event::GamepadConnected { device: 0, vendor_id: 0x057e, product_id: 0x0306, .. }]), "{events:?}");
+        assert!(
+            matches!(
+                &events[..],
+                [Event::GamepadConnected {
+                    device: 0,
+                    vendor_id: 0x057e,
+                    product_id: 0x0306,
+                    ..
+                }]
+            ),
+            "{events:?}"
+        );
         assert_eq!(
             scan(&mut controls, only(0, remote(wpad::A | wpad::PLUS, 0))),
-            [Event::GamepadButton { device: 0, button: GamepadButton::South, pressed: true }, Event::GamepadButton { device: 0, button: GamepadButton::Start, pressed: true }]
+            [
+                Event::GamepadButton {
+                    device: 0,
+                    button: GamepadButton::South,
+                    pressed: true
+                },
+                Event::GamepadButton {
+                    device: 0,
+                    button: GamepadButton::Start,
+                    pressed: true
+                }
+            ]
         );
         assert!(scan(&mut controls, only(0, remote(wpad::A | wpad::PLUS, 0))).is_empty());
-        assert_eq!(scan(&mut controls, only(0, remote(wpad::PLUS, 0))), [Event::GamepadButton { device: 0, button: GamepadButton::South, pressed: false }]);
-        assert_eq!(scan(&mut controls, [Pad::default(); 8]), [Event::GamepadDisconnected { device: 0 }]);
+        assert_eq!(
+            scan(&mut controls, only(0, remote(wpad::PLUS, 0))),
+            [Event::GamepadButton {
+                device: 0,
+                button: GamepadButton::South,
+                pressed: false
+            }]
+        );
+        assert_eq!(
+            scan(&mut controls, [Pad::default(); 8]),
+            [Event::GamepadDisconnected { device: 0 }]
+        );
     }
 
     #[test]
     fn an_extension_reconnects_the_remote_under_its_name() {
         let mut controls = Controls::default();
         scan(&mut controls, only(1, remote(wpad::A, 0)));
-        let events = scan(&mut controls, only(1, Pad { sticks: [0.5, -1.0, 0.0, 0.0], ..remote(wpad::NUNCHUK_Z, wpad::EXP_NUNCHUK) }));
-        assert!(matches!(&events[0], Event::GamepadDisconnected { device: 1 }), "{events:?}");
-        assert!(matches!(&events[1], Event::GamepadConnected { device: 1, name, .. } if name == "Wii Remote and Nunchuk"), "{events:?}");
+        let events = scan(
+            &mut controls,
+            only(
+                1,
+                Pad {
+                    sticks: [0.5, -1.0, 0.0, 0.0],
+                    ..remote(wpad::NUNCHUK_Z, wpad::EXP_NUNCHUK)
+                },
+            ),
+        );
+        assert!(
+            matches!(&events[0], Event::GamepadDisconnected { device: 1 }),
+            "{events:?}"
+        );
+        assert!(
+            matches!(&events[1], Event::GamepadConnected { device: 1, name, .. } if name == "Wii Remote and Nunchuk"),
+            "{events:?}"
+        );
         assert_eq!(
             &events[2..],
             [
-                Event::GamepadButton { device: 1, button: GamepadButton::LeftTrigger, pressed: true },
-                Event::GamepadAxis { device: 1, axis: GamepadAxis::LeftX, value: 0.5 },
-                Event::GamepadAxis { device: 1, axis: GamepadAxis::LeftY, value: -1.0 },
-                Event::GamepadAxis { device: 1, axis: GamepadAxis::LeftTrigger, value: 1.0 },
+                Event::GamepadButton {
+                    device: 1,
+                    button: GamepadButton::LeftTrigger,
+                    pressed: true
+                },
+                Event::GamepadAxis {
+                    device: 1,
+                    axis: GamepadAxis::LeftX,
+                    value: 0.5
+                },
+                Event::GamepadAxis {
+                    device: 1,
+                    axis: GamepadAxis::LeftY,
+                    value: -1.0
+                },
+                Event::GamepadAxis {
+                    device: 1,
+                    axis: GamepadAxis::LeftTrigger,
+                    value: 1.0
+                },
             ],
             "the reconnected pad starts with nothing held; Z also moves the trigger axis"
         );
@@ -231,31 +339,96 @@ mod tests {
         let mut controls = Controls::default();
         let mut pads = [Pad::default(); 8];
         pads[2] = remote(wpad::CLASSIC_B | wpad::CLASSIC_A, wpad::EXP_CLASSIC);
-        pads[4] = Pad { kind: PAD_GAMECUBE, buttons: gamecube::B | gamecube::Z, triggers: [0.25, 0.0], ..Pad::default() };
+        pads[4] = Pad {
+            kind: PAD_GAMECUBE,
+            buttons: gamecube::B | gamecube::Z,
+            triggers: [0.25, 0.0],
+            ..Pad::default()
+        };
         let events = scan(&mut controls, pads);
-        let pressed: Vec<_> = events.iter().filter_map(|e| if let Event::GamepadButton { device, button, .. } = e { Some((*device, *button)) } else { None }).collect();
-        assert_eq!(pressed, [(2, GamepadButton::South), (2, GamepadButton::East), (4, GamepadButton::West), (4, GamepadButton::RightBumper)]);
-        assert!(events.contains(&Event::GamepadAxis { device: 4, axis: GamepadAxis::LeftTrigger, value: 0.25 }));
+        let pressed: Vec<_> = events
+            .iter()
+            .filter_map(|e| {
+                if let Event::GamepadButton { device, button, .. } = e {
+                    Some((*device, *button))
+                } else {
+                    None
+                }
+            })
+            .collect();
+        assert_eq!(
+            pressed,
+            [
+                (2, GamepadButton::South),
+                (2, GamepadButton::East),
+                (4, GamepadButton::West),
+                (4, GamepadButton::RightBumper)
+            ]
+        );
+        assert!(events.contains(&Event::GamepadAxis {
+            device: 4,
+            axis: GamepadAxis::LeftTrigger,
+            value: 0.25
+        }));
     }
 
     #[test]
     fn a_classic_controller_pro_moves_its_trigger_axes_with_its_digital_l_and_r() {
         let mut controls = Controls::default();
-        let events = scan(&mut controls, only(0, remote(wpad::CLASSIC_L | wpad::CLASSIC_R, wpad::EXP_CLASSIC)));
-        assert!(events.contains(&Event::GamepadAxis { device: 0, axis: GamepadAxis::LeftTrigger, value: 1.0 }), "{events:?}");
-        assert!(events.contains(&Event::GamepadAxis { device: 0, axis: GamepadAxis::RightTrigger, value: 1.0 }), "{events:?}");
+        let events = scan(
+            &mut controls,
+            only(
+                0,
+                remote(wpad::CLASSIC_L | wpad::CLASSIC_R, wpad::EXP_CLASSIC),
+            ),
+        );
+        assert!(
+            events.contains(&Event::GamepadAxis {
+                device: 0,
+                axis: GamepadAxis::LeftTrigger,
+                value: 1.0
+            }),
+            "{events:?}"
+        );
+        assert!(
+            events.contains(&Event::GamepadAxis {
+                device: 0,
+                axis: GamepadAxis::RightTrigger,
+                value: 1.0
+            }),
+            "{events:?}"
+        );
     }
 
     #[test]
     fn the_first_remote_on_screen_is_the_pointer() {
         let mut controls = Controls::default();
-        let pointing = Pad { ir_valid: 1, ir: [320.0, 240.0], ..remote(0, 0) };
+        let pointing = Pad {
+            ir_valid: 1,
+            ir: [320.0, 240.0],
+            ..remote(0, 0)
+        };
         let events = scan(&mut controls, only(0, pointing));
-        assert_eq!(&events[1..], [Event::PointerEntered, Event::PointerMoved(Vec2::new(320.0, 240.0))]);
+        assert_eq!(
+            &events[1..],
+            [
+                Event::PointerEntered,
+                Event::PointerMoved(Vec2::new(320.0, 240.0))
+            ]
+        );
         assert!(scan(&mut controls, only(0, pointing)).is_empty());
-        let moved = Pad { ir: [100.0, 50.0], ..pointing };
-        assert_eq!(scan(&mut controls, only(0, moved)), [Event::PointerMoved(Vec2::new(100.0, 50.0))]);
-        assert_eq!(scan(&mut controls, only(0, remote(0, 0))), [Event::PointerLeft]);
+        let moved = Pad {
+            ir: [100.0, 50.0],
+            ..pointing
+        };
+        assert_eq!(
+            scan(&mut controls, only(0, moved)),
+            [Event::PointerMoved(Vec2::new(100.0, 50.0))]
+        );
+        assert_eq!(
+            scan(&mut controls, only(0, remote(0, 0))),
+            [Event::PointerLeft]
+        );
         assert!(scan(&mut controls, only(0, remote(0, 0))).is_empty());
     }
 }

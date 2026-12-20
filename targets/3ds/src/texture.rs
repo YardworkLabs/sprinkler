@@ -1,7 +1,7 @@
-pub use ember_3ds_texture::tiled_index;
-use ember_3ds_texture::Format as Texels;
-use ember_core::ember_gfx::TextureData;
 use crate::cache::Format;
+use ember_3ds_texture::Format as Texels;
+pub use ember_3ds_texture::tiled_index;
+use ember_core::ember_gfx::TextureData;
 use ember_quad2d::mask::Mask;
 use ember_quad2d::texture::{Layout, image_texels};
 
@@ -43,7 +43,9 @@ pub fn format(texels: Texels) -> Format {
 }
 
 pub fn image_format(data: &TextureData) -> Format {
-    format(Texels::for_alpha(data.pixels.iter().skip(3).step_by(4).copied()))
+    format(Texels::for_alpha(
+        data.pixels.iter().skip(3).step_by(4).copied(),
+    ))
 }
 
 pub fn tile_a8(pixels: &[u8], width: u32, [x, y, w, h]: [u32; 4], layout: Layout, out: &mut [u8]) {
@@ -66,7 +68,9 @@ pub fn tile_rgba8(data: &TextureData, layout: Layout, out: &mut [u8]) {
 
 pub fn tile_image(data: &TextureData, layout: Layout, format: Format, out: &mut [u8]) {
     let texels = texels(format).expect("an image format, not A8");
-    image_texels(data, layout, |x, row, rgba| texels.put(out, tiled_index(x, row, layout.width), rgba));
+    image_texels(data, layout, |x, row, rgba| {
+        texels.put(out, tiled_index(x, row, layout.width), rgba)
+    });
 }
 
 #[cfg(test)]
@@ -75,14 +79,37 @@ mod tests {
 
     fn image(width: u32, height: u32, texel: impl Fn(u32, u32) -> [u8; 4]) -> TextureData {
         let texel = &texel;
-        let pixels = (0..height).flat_map(|y| (0..width).flat_map(move |x| texel(x, y))).collect();
-        TextureData { width, height, pixels, ..Default::default() }
+        let pixels = (0..height)
+            .flat_map(|y| (0..width).flat_map(move |x| texel(x, y)))
+            .collect();
+        TextureData {
+            width,
+            height,
+            pixels,
+            ..Default::default()
+        }
     }
 
     #[test]
     fn images_get_power_of_two_textures_between_8_and_1024_with_t_up() {
-        assert_eq!(layout(3, 3), Layout { width: 8, height: 8, image_width: 3, image_height: 3 });
-        assert_eq!(layout(4000, 1), Layout { width: 1024, height: 8, image_width: 1024, image_height: 1 });
+        assert_eq!(
+            layout(3, 3),
+            Layout {
+                width: 8,
+                height: 8,
+                image_width: 3,
+                image_height: 3
+            }
+        );
+        assert_eq!(
+            layout(4000, 1),
+            Layout {
+                width: 1024,
+                height: 8,
+                image_width: 1024,
+                image_height: 1
+            }
+        );
         let layout = layout(30, 20);
         assert_eq!(st(layout, 0.0, 0.0), (0.0, 1.0));
         assert_eq!(st(layout, 1.0, 1.0), (30.0 / 32.0, 1.0 - 20.0 / 32.0));
@@ -110,13 +137,35 @@ mod tests {
         let opaque = image(2, 2, |x, _| [x as u8 * 255, 0, 0, 255]);
         let cut_out = image(2, 2, |x, _| [0, 0, 0, x as u8 * 255]);
         let soft = image(2, 2, |x, _| [0, 0, 0, x as u8 * 100]);
-        assert_eq!([&opaque, &cut_out, &soft].map(image_format), [Format::Rgb565, Format::Rgba5551, Format::Rgba4]);
+        assert_eq!(
+            [&opaque, &cut_out, &soft].map(image_format),
+            [Format::Rgb565, Format::Rgba5551, Format::Rgba4]
+        );
         let layout = layout(2, 2);
         let mut out = vec![0; layout.texels() * 2];
         tile_image(&opaque, layout, Format::Rgb565, &mut out);
-        let texel = |x, row| u16::from_le_bytes([out[tiled_index(x, row, 8) * 2], out[tiled_index(x, row, 8) * 2 + 1]]);
-        assert_eq!((texel(0, 0), texel(1, 1), texel(7, 7)), (0, 31 << 11, 31 << 11));
-        assert_eq!([Format::Rgba8, Format::A8, Format::Rgba5551, Format::Rgb565, Format::Rgba4].map(gpu_format), [0, 8, 2, 3, 4], "GPU_TEXCOLOR");
+        let texel = |x, row| {
+            u16::from_le_bytes([
+                out[tiled_index(x, row, 8) * 2],
+                out[tiled_index(x, row, 8) * 2 + 1],
+            ])
+        };
+        assert_eq!(
+            (texel(0, 0), texel(1, 1), texel(7, 7)),
+            (0, 31 << 11, 31 << 11)
+        );
+        assert_eq!(
+            [
+                Format::Rgba8,
+                Format::A8,
+                Format::Rgba5551,
+                Format::Rgb565,
+                Format::Rgba4
+            ]
+            .map(gpu_format),
+            [0, 8, 2, 3, 4],
+            "GPU_TEXCOLOR"
+        );
     }
 
     #[test]
@@ -128,20 +177,34 @@ mod tests {
         for row in 0..16 {
             for x in 0..16 {
                 let inside = (9..12).contains(&x) && (2..4).contains(&row);
-                assert_eq!(out[tiled_index(x, row, 16)], if inside { (row * 16 + x) as u8 } else { 7 }, "texel ({x}, {row})");
+                assert_eq!(
+                    out[tiled_index(x, row, 16)],
+                    if inside { (row * 16 + x) as u8 } else { 7 },
+                    "texel ({x}, {row})"
+                );
             }
         }
     }
 
     #[test]
     fn a_mask_is_tiled_and_its_padding_is_clear() {
-        let mask = Mask { size: (10, 3), rect: [0.0, 0.0, 10.0, 3.0], radii: [0.0; 4], widths: [0.0; 4], plane: ember_quad2d::mask::Plane::Fill };
+        let mask = Mask {
+            size: (10, 3),
+            rect: [0.0, 0.0, 10.0, 3.0],
+            radii: [0.0; 4],
+            widths: [0.0; 4],
+            plane: ember_quad2d::mask::Plane::Fill,
+        };
         let layout = layout(10, 3);
         let mut out = vec![9; layout.texels()];
         tile_mask(&mask, layout, &mut out);
         for row in 0..layout.height {
             for x in 0..layout.width {
-                assert_eq!(out[tiled_index(x, row, layout.width)], if x < 10 && row < 3 { 255 } else { 0 }, "texel ({x}, {row})");
+                assert_eq!(
+                    out[tiled_index(x, row, layout.width)],
+                    if x < 10 && row < 3 { 255 } else { 0 },
+                    "texel ({x}, {row})"
+                );
             }
         }
     }

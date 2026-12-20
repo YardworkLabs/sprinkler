@@ -23,7 +23,10 @@ pub fn mask(mask: &Mask, layout: Layout, out: &mut [u8]) {
 
 pub fn glyphs(pixels: &[u8], width: u32, [x, y, w, h]: [u32; 4], layout: Layout, out: &mut [u8]) {
     for row in y..y + h {
-        let (from, to) = ((row * width + x) as usize, (row * layout.width + x) as usize);
+        let (from, to) = (
+            (row * width + x) as usize,
+            (row * layout.width + x) as usize,
+        );
         out[to..to + w as usize].copy_from_slice(&pixels[from..from + w as usize]);
     }
 }
@@ -46,14 +49,23 @@ mod tests {
 
     #[test]
     fn rows_are_linear_and_padding_repeats_the_edge() {
-        let data = TextureData { width: 2, height: 2, pixels: vec![1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16], ..Default::default() };
+        let data = TextureData {
+            width: 2,
+            height: 2,
+            pixels: vec![1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16],
+            ..Default::default()
+        };
         let layout = layout(2, 2);
         assert_eq!((layout.width, layout.height), (8, 8));
         let mut out = vec![0; layout.byte_len()];
         rgba8(&data, layout, &mut out);
         assert_eq!(&out[..12], &[1, 2, 3, 4, 5, 6, 7, 8, 5, 6, 7, 8]);
         assert_eq!(&out[32..36], &[9, 10, 11, 12], "row 1 starts 8 texels in");
-        assert_eq!(&out[7 * 32..7 * 32 + 4], &[9, 10, 11, 12], "the last row repeats the bottom one");
+        assert_eq!(
+            &out[7 * 32..7 * 32 + 4],
+            &[9, 10, 11, 12],
+            "the last row repeats the bottom one"
+        );
         assert_eq!(super::layout(5000, 1).width, 2048);
     }
 
@@ -66,9 +78,19 @@ mod tests {
         for (i, &texel) in out.iter().enumerate() {
             let (x, row) = (i % 16, i / 16);
             let inside = (9..12).contains(&x) && (2..4).contains(&row);
-            assert_eq!(texel, if inside { i as u8 } else { 7 }, "texel ({x}, {row})");
+            assert_eq!(
+                texel,
+                if inside { i as u8 } else { 7 },
+                "texel ({x}, {row})"
+            );
         }
-        let full = Mask { size: (10, 3), rect: [0.0, 0.0, 10.0, 3.0], radii: [0.0; 4], widths: [0.0; 4], plane: Plane::Fill };
+        let full = Mask {
+            size: (10, 3),
+            rect: [0.0, 0.0, 10.0, 3.0],
+            radii: [0.0; 4],
+            widths: [0.0; 4],
+            plane: Plane::Fill,
+        };
         let layout = super::layout(10, 3);
         let mut out = vec![9; layout.texels()];
         mask(&full, layout, &mut out);
@@ -81,6 +103,11 @@ mod tests {
         let rgba = [10, 20, 30, 40, 50, 60, 70, 80];
         let mut out = [0; 16];
         channels(&rgba, &mut out);
-        assert_eq!(out, [10, 40, 50, 80, 20, 40, 60, 80, 30, 40, 70, 80, 40, 40, 80, 80]);
+        assert_eq!(
+            out,
+            [
+                10, 40, 50, 80, 20, 40, 60, 80, 30, 40, 70, 80, 40, 40, 80, 80
+            ]
+        );
     }
 }

@@ -20,7 +20,12 @@ mod ndsp {
     unsafe extern "C" fn fill(ctx: *mut c_void, out: *mut i16, frames: u32) {
         // SAFETY: `ctx` is the speaker's Mixer, used by this thread alone until e3ds_audio_stop
         // joins it; `out` holds `frames` stereo frames.
-        let (mixer, out) = unsafe { (&mut *ctx.cast::<Mixer>(), std::slice::from_raw_parts_mut(out, frames as usize * 2)) };
+        let (mixer, out) = unsafe {
+            (
+                &mut *ctx.cast::<Mixer>(),
+                std::slice::from_raw_parts_mut(out, frames as usize * 2),
+            )
+        };
         mixer.fill(out);
     }
 
@@ -35,7 +40,9 @@ mod ndsp {
                 return Err(match result {
                     sys::AUDIO_NO_MEMORY => "no linear memory for the wave buffers".into(),
                     sys::AUDIO_NO_THREAD => "the audio thread did not start".into(),
-                    _ => format!("NDSP did not start ({result:#x}; it needs sdmc:/3ds/dspfirm.cdc)"),
+                    _ => {
+                        format!("NDSP did not start ({result:#x}; it needs sdmc:/3ds/dspfirm.cdc)")
+                    }
                 });
             }
             log::info!("audio: NDSP at {SAMPLE_RATE} Hz");
@@ -52,7 +59,10 @@ mod ndsp {
             unsafe { sys::e3ds_audio_stats(&mut queued, &mut underruns) };
             // SAFETY: created by Box::into_raw in start, and the thread is gone.
             let mixer = unsafe { Box::from_raw(self.mixer) };
-            log::info!("audio: {}; {queued} wave buffers played, {underruns} ran dry", mixer.stats());
+            log::info!(
+                "audio: {}; {queued} wave buffers played, {underruns} ran dry",
+                mixer.stats()
+            );
         }
     }
 }

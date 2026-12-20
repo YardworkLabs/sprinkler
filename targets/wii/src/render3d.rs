@@ -1,7 +1,9 @@
 use std::alloc::{self, Layout};
 use std::collections::HashMap;
 
-use ember_core::ember_gfx::{AssetStore, Frame3d, HemisphereLight, Mat3, Mat4, RenderList, TextureData, Vec3, Vec4, Wrap};
+use ember_core::ember_gfx::{
+    AssetStore, Frame3d, HemisphereLight, Mat3, Mat4, RenderList, TextureData, Vec3, Vec4, Wrap,
+};
 use ember_core::{Color, Engine};
 use ember_mesh3d::cache::{self, MeshCache, Vertex};
 use ember_mesh3d::light::{self, Cone, Kind, Light};
@@ -43,14 +45,20 @@ impl<T: Copy> Buffer<T> {
     fn upload(data: &[T]) -> Option<Self> {
         let buffer = Self::new(data.len())?;
         // SAFETY: a fresh allocation of `data.len()` values.
-        unsafe { buffer.ptr.copy_from_nonoverlapping(data.as_ptr(), data.len()) };
+        unsafe {
+            buffer
+                .ptr
+                .copy_from_nonoverlapping(data.as_ptr(), data.len())
+        };
         buffer.flush(data.len());
         Some(buffer)
     }
 
     fn flush(&self, len: usize) {
         // SAFETY: only reads the range, which lies in the buffer.
-        unsafe { r3d::ewii_r3d_flush(self.ptr.cast(), (size_of::<T>() * len.min(self.len)) as u32) };
+        unsafe {
+            r3d::ewii_r3d_flush(self.ptr.cast(), (size_of::<T>() * len.min(self.len)) as u32)
+        };
     }
 
     unsafe fn free(self) {
@@ -99,13 +107,30 @@ impl cache::Gpu for MainMemory {
     type Index = u16;
 
     fn color(linear: Vec4) -> [u8; 4] {
-        rgba32(Color { r: linear.x, g: linear.y, b: linear.z, a: linear.w }).to_le_bytes()
+        rgba32(Color {
+            r: linear.x,
+            g: linear.y,
+            b: linear.z,
+            a: linear.w,
+        })
+        .to_le_bytes()
     }
 
-    fn create(&mut self, vertices: &[Vertex], indices: Option<&[u16]>, skinned: bool) -> Option<Mesh> {
-        const NOTHING: Mesh = Mesh { vertices: None, list: None };
+    fn create(
+        &mut self,
+        vertices: &[Vertex],
+        indices: Option<&[u16]>,
+        skinned: bool,
+    ) -> Option<Mesh> {
+        const NOTHING: Mesh = Mesh {
+            vertices: None,
+            list: None,
+        };
         let Some((vertices, list)) = mesh::triangles(vertices, indices, skinned) else {
-            log::warn!("render3d: a mesh of {} vertices without indices passes GX's 16-bit indices, not drawn", vertices.len());
+            log::warn!(
+                "render3d: a mesh of {} vertices without indices passes GX's 16-bit indices, not drawn",
+                vertices.len()
+            );
             return Some(NOTHING);
         };
         if list.is_empty() {
@@ -122,7 +147,10 @@ impl cache::Gpu for MainMemory {
             };
             Some(vertices)
         };
-        let mesh = Mesh { vertices, list: Some(list) };
+        let mesh = Mesh {
+            vertices,
+            list: Some(list),
+        };
         self.live.insert(list.ptr, mesh);
         Some(mesh)
     }
@@ -178,13 +206,22 @@ impl Transient {
         Some(self.buffers[self.used - 1])
     }
 
-    fn skin(&mut self, item: &Item, bind_pose: &[Vertex], list: &RenderList, assets: &AssetStore) -> Option<*const Vertex> {
+    fn skin(
+        &mut self,
+        item: &Item,
+        bind_pose: &[Vertex],
+        list: &RenderList,
+        assets: &AssetStore,
+    ) -> Option<*const Vertex> {
         let key = (item.mesh.0, item.skin.map(|r| (r.start, r.count)));
         if let Some(&p) = self.skinned.get(&key) {
             return Some(p);
         }
         let joints = match item.skin {
-            Some(_) => Some((assets.meshes.get(item.mesh)?, item.palette(&list.joint_matrices))),
+            Some(_) => Some((
+                assets.meshes.get(item.mesh)?,
+                item.palette(&list.joint_matrices),
+            )),
             None => None,
         };
         let buffer = self.take(bind_pose.len())?;
@@ -218,17 +255,38 @@ pub struct Renderer3d {
 
 pub fn clear_color(engine: &Engine) -> Option<u32> {
     let c = scene_list(engine)?.settings.clear_color;
-    Some(rgba32(Color { r: c.x, g: c.y, b: c.z, a: c.w }))
+    Some(rgba32(Color {
+        r: c.x,
+        g: c.y,
+        b: c.z,
+        a: c.w,
+    }))
 }
 
 fn scene_list(engine: &Engine) -> Option<&RenderList> {
-    engine.services.get::<Frame3d>().filter(|f| f.active && f.main_enabled).map(|f| &f.main)
+    engine
+        .services
+        .get::<Frame3d>()
+        .filter(|f| f.active && f.main_enabled)
+        .map(|f| &f.main)
 }
 
 fn shape(light: &Light) -> Light {
     let kind = match light.kind {
-        Kind::Directional { .. } => Kind::Directional { to_light: Vec3::ZERO },
-        Kind::Local { range, decay, cone, .. } => Kind::Local { position: Vec3::ZERO, range, decay, cone: cone.map(|c| Cone { axis: Vec3::ZERO, ..c }) },
+        Kind::Directional { .. } => Kind::Directional {
+            to_light: Vec3::ZERO,
+        },
+        Kind::Local {
+            range, decay, cone, ..
+        } => Kind::Local {
+            position: Vec3::ZERO,
+            range,
+            decay,
+            cone: cone.map(|c| Cone {
+                axis: Vec3::ZERO,
+                ..c
+            }),
+        },
     };
     Light { kind, ..*light }
 }
@@ -242,7 +300,13 @@ fn projections(m: Mat4) -> ([[f32; 4]; 4], [[f32; 4]; 4], bool) {
 }
 
 impl Renderer3d {
-    pub fn draw<G: Gpu<Texture = *mut Texture>>(&mut self, engine: &Engine, gpu: &mut G, textures: &mut TextureCache<*mut Texture>, aspect: f32) {
+    pub fn draw<G: Gpu<Texture = *mut Texture>>(
+        &mut self,
+        engine: &Engine,
+        gpu: &mut G,
+        textures: &mut TextureCache<*mut Texture>,
+        aspect: f32,
+    ) {
         self.transient.begin_frame();
         let assets = &engine.assets;
         self.meshes.begin_frame(&mut self.memory, assets);
@@ -252,7 +316,14 @@ impl Renderer3d {
         self.meshes.end_frame();
     }
 
-    fn draw_scene<G: Gpu<Texture = *mut Texture>>(&mut self, list: &RenderList, assets: &AssetStore, gpu: &mut G, textures: &mut TextureCache<*mut Texture>, aspect: f32) {
+    fn draw_scene<G: Gpu<Texture = *mut Texture>>(
+        &mut self,
+        list: &RenderList,
+        assets: &AssetStore,
+        gpu: &mut G,
+        textures: &mut TextureCache<*mut Texture>,
+        aspect: f32,
+    ) {
         scene::collect(list, assets, aspect, SLOTS, &mut self.scene);
         let scale = light::exposure_scale(&list.settings);
         let view = self.scene.camera.view;
@@ -305,16 +376,34 @@ impl Renderer3d {
             if !matches!(cached, Some((l, s, _)) if *l == key && *s == scale) {
                 *cached = Some((key, scale, GxLight::new(light, scale)));
             }
-            let Some((_, _, Some(gx))) = *cached else { continue };
-            let (position, direction) = match light.kind {
-                Kind::Directional { to_light } => (view.transform_vector3(to_light) * SUN_DISTANCE, Vec3::ZERO),
-                Kind::Local { position, cone, .. } => (view.transform_point3(position), cone.map_or(Vec3::ZERO, |c| view.transform_vector3(c.axis))),
+            let Some((_, _, Some(gx))) = *cached else {
+                continue;
             };
-            self.lights.push(r3d::Light { position: position.to_array(), direction: direction.to_array(), angle: gx.angle, distance: gx.distance, color: gx.color });
+            let (position, direction) = match light.kind {
+                Kind::Directional { to_light } => {
+                    (view.transform_vector3(to_light) * SUN_DISTANCE, Vec3::ZERO)
+                }
+                Kind::Local { position, cone, .. } => (
+                    view.transform_point3(position),
+                    cone.map_or(Vec3::ZERO, |c| view.transform_vector3(c.axis)),
+                ),
+            };
+            self.lights.push(r3d::Light {
+                position: position.to_array(),
+                direction: direction.to_array(),
+                angle: gx.angle,
+                distance: gx.distance,
+                color: gx.color,
+            });
         }
     }
 
-    fn hemisphere<G: Gpu<Texture = *mut Texture>>(&mut self, gpu: &mut G, hemisphere: HemisphereLight, scale: f32) -> Option<*mut Texture> {
+    fn hemisphere<G: Gpu<Texture = *mut Texture>>(
+        &mut self,
+        gpu: &mut G,
+        hemisphere: HemisphereLight,
+        scale: f32,
+    ) -> Option<*mut Texture> {
         let texels = lighting::hemisphere_texels(hemisphere, scale);
         let layout = crate::texture::layout(16, 1);
         let tex = match self.hemisphere {
@@ -322,7 +411,16 @@ impl Renderer3d {
             Some((tex, _)) => tex,
             None => gpu.create(layout, Format::Rgba8, true)?,
         };
-        gpu.write_image(tex, layout, &TextureData { width: 16, height: 1, pixels: texels.as_flattened().to_vec(), ..Default::default() });
+        gpu.write_image(
+            tex,
+            layout,
+            &TextureData {
+                width: 16,
+                height: 1,
+                pixels: texels.as_flattened().to_vec(),
+                ..Default::default()
+            },
+        );
         self.hemisphere = Some((tex, texels));
         Some(tex)
     }
@@ -339,8 +437,12 @@ impl Renderer3d {
         up: Vec3,
         scale: f32,
     ) -> bool {
-        let Some((mesh, bind_pose)) = self.meshes.get(&mut self.memory, assets, item.mesh) else { return false };
-        let Some(display_list) = mesh.list else { return false };
+        let Some((mesh, bind_pose)) = self.meshes.get(&mut self.memory, assets, item.mesh) else {
+            return false;
+        };
+        let Some(display_list) = mesh.list else {
+            return false;
+        };
         let model_view = view * item.world;
         let normal = Mat3::from_mat4(model_view);
         if normal.determinant().abs() < 1e-12 {
@@ -356,7 +458,12 @@ impl Renderer3d {
             },
         };
         let s = &item.surface;
-        let texture = s.texture.and_then(|id| Some((textures.get(gpu, assets, &[], Source::Texture(id.0))?, assets.textures.get(id)?.sampler)));
+        let texture = s.texture.and_then(|id| {
+            Some((
+                textures.get(gpu, assets, &[], Source::Texture(id.0))?,
+                assets.textures.get(id)?.sampler,
+            ))
+        });
         let (texture, uv, wrap) = match texture {
             Some(((tex, layout), sampler)) => {
                 let (u, v) = layout.uv(1.0, 1.0);
@@ -366,7 +473,10 @@ impl Renderer3d {
                     Wrap::MirrorRepeat => r3d::WRAP_MIRROR,
                     Wrap::ClampToEdge => r3d::WRAP_CLAMP,
                 };
-                let wrap = [mode(sampler.wrap_u, layout.image_width, layout.width), mode(sampler.wrap_v, layout.image_height, layout.height)];
+                let wrap = [
+                    mode(sampler.wrap_u, layout.image_width, layout.width),
+                    mode(sampler.wrap_v, layout.image_height, layout.height),
+                ];
                 (tex, [[u, 0.0, 0.0, 0.0], [0.0, v, 0.0, 0.0]], wrap)
             }
             None => (std::ptr::null_mut(), [[0.0; 4]; 2], [r3d::WRAP_CLAMP; 2]),
@@ -387,7 +497,10 @@ impl Renderer3d {
             model_view: [0, 1, 2].map(|i| model_view.row(i).to_array()),
             normal: [0, 1, 2].map(|i| normal.row(i).extend(0.0).to_array()),
             uv,
-            hemisphere: [(normal.transpose() * up).extend(0.5).to_array(), [0.0, 0.0, 0.0, 0.5]],
+            hemisphere: [
+                (normal.transpose() * up).extend(0.5).to_array(),
+                [0.0, 0.0, 0.0, 0.5],
+            ],
             color: lighting::rgba(encode(albedo), s.color.w),
             ambient: lighting::rgba(encode(ambient), 1.0),
             emissive: lighting::rgba(encode(s.emissive * scale), 1.0),
@@ -407,9 +520,12 @@ impl Renderer3d {
                 Cull::Front => r3d::CULL_BACK,
                 Cull::None => r3d::CULL_NONE,
             },
-            depth: (u8::from(s.depth_test) * r3d::DEPTH_TEST) | (u8::from(s.depth_write) * r3d::DEPTH_WRITE),
+            depth: (u8::from(s.depth_test) * r3d::DEPTH_TEST)
+                | (u8::from(s.depth_write) * r3d::DEPTH_WRITE),
             lit: u8::from(s.lit),
-            alpha_ref: s.cutoff.map_or(0, |c| (c * 255.0).round().clamp(1.0, 255.0) as u8),
+            alpha_ref: s
+                .cutoff
+                .map_or(0, |c| (c * 255.0).round().clamp(1.0, 255.0) as u8),
             wrap,
             vertex_colors: u8::from(s.vertex_colors),
             far: u8::from(s.far),

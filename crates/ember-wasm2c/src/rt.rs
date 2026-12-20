@@ -42,7 +42,11 @@ pub fn handle_from_js(id: f64) -> Option<u64> {
 }
 
 pub fn nullable_handle_from_js(id: f64) -> Option<u64> {
-    if id == 0.0 { Some(0) } else { handle_from_js(id) }
+    if id == 0.0 {
+        Some(0)
+    } else {
+        handle_from_js(id)
+    }
 }
 
 pub fn u64_from_js(v: f64) -> Option<u64> {
@@ -58,13 +62,20 @@ pub fn handle_to_js(import: &str, raw: u64) -> f64 {
 }
 
 pub fn span_ptr<T>(span: &[T]) -> *const T {
-    if span.is_empty() { std::ptr::null() } else { span.as_ptr() }
+    if span.is_empty() {
+        std::ptr::null()
+    } else {
+        span.as_ptr()
+    }
 }
 
 static SCRATCH: AtomicU32 = AtomicU32::new(0);
 
 pub fn register_scratch(addr: u32, len: i32) {
-    if addr == 0 || !addr.is_multiple_of(8) || !usize::try_from(len).is_ok_and(|len| len >= SCRATCH_LEN) {
+    if addr == 0
+        || !addr.is_multiple_of(8)
+        || !usize::try_from(len).is_ok_and(|len| len >= SCRATCH_LEN)
+    {
         log::error!(target: "ember_wasm2c", "bad scratch block {addr:#x}/{len}");
         return;
     }
@@ -92,11 +103,19 @@ impl Scratch {
 }
 
 pub fn module_mask() -> i32 {
-    HOST_API.slots().iter().enumerate().filter(|(_, header)| !header.is_null()).fold(0, |mask, (i, _)| mask | 1 << i)
+    HOST_API
+        .slots()
+        .iter()
+        .enumerate()
+        .filter(|(_, header)| !header.is_null())
+        .fold(0, |mask, (i, _)| mask | 1 << i)
 }
 
 pub fn module_version(slot: i32) -> i32 {
-    let Some(header) = usize::try_from(slot).ok().and_then(|slot| HOST_API.slots().get(slot).copied()) else {
+    let Some(header) = usize::try_from(slot)
+        .ok()
+        .and_then(|slot| HOST_API.slots().get(slot).copied())
+    else {
         return 0;
     };
     // SAFETY: HOST_API slots are null or point to 'static tables, each starting with its header.

@@ -24,7 +24,9 @@ struct Gx {
 
 unsafe fn texels<'a>(tex: *mut Texture, len: usize) -> &'a mut [u8] {
     // SAFETY: as the caller promises; the slice is cut to the texture's own allocation.
-    unsafe { std::slice::from_raw_parts_mut((*tex).data.cast::<u8>(), len.min((*tex).size as usize)) }
+    unsafe {
+        std::slice::from_raw_parts_mut((*tex).data.cast::<u8>(), len.min((*tex).size as usize))
+    }
 }
 
 impl Gpu for Gx {
@@ -32,8 +34,15 @@ impl Gpu for Gx {
     const SIDES: RangeInclusive<u32> = texture::MIN_SIZE..=texture::MAX_SIZE;
 
     fn create(&mut self, layout: Layout, format: Format, linear: bool) -> Option<*mut Texture> {
-        let format = if format == Format::A8 { sys::FORMAT_I8 } else { sys::FORMAT_RGBA8 };
-        let (width, height) = (u16::try_from(layout.width).ok()?, u16::try_from(layout.height).ok()?);
+        let format = if format == Format::A8 {
+            sys::FORMAT_I8
+        } else {
+            sys::FORMAT_RGBA8
+        };
+        let (width, height) = (
+            u16::try_from(layout.width).ok()?,
+            u16::try_from(layout.height).ok()?,
+        );
         // SAFETY: the shim checks the sides and the format and returns null for what it does not take.
         let tex = unsafe { sys::ewii_texture_new(width, height, format, i32::from(linear)) };
         if tex.is_null() {
@@ -63,9 +72,18 @@ impl Gpu for Gx {
         unsafe { sys::ewii_texture_written(tex) };
     }
 
-    fn write_glyphs(&mut self, tex: *mut Texture, layout: Layout, pixels: &[u8], size: u32, region: [u32; 4]) {
+    fn write_glyphs(
+        &mut self,
+        tex: *mut Texture,
+        layout: Layout,
+        pixels: &[u8],
+        size: u32,
+        region: [u32; 4],
+    ) {
         // SAFETY: an I8 texture of `layout`, not read by GX (see the top). Only the region's texels are written.
-        texture::glyphs(pixels, size, region, layout, unsafe { texels(tex, layout.texels()) });
+        texture::glyphs(pixels, size, region, layout, unsafe {
+            texels(tex, layout.texels())
+        });
         // SAFETY: as above.
         unsafe { sys::ewii_texture_written(tex) };
     }
@@ -115,7 +133,8 @@ impl Renderer {
         self.clear(clear);
         self.cache.begin_frame(&mut self.gx, &engine.assets);
         #[cfg(feature = "render3d")]
-        self.scene.draw(engine, &mut self.gx, &mut self.cache, target.x / target.y);
+        self.scene
+            .draw(engine, &mut self.gx, &mut self.cache, target.x / target.y);
         if let Some(ui) = engine.services.get_mut::<Ui>() {
             fit_atlas(ui.glyph_atlas_mut());
             let (paint, atlas) = ui.paint_frame_with_atlas();
@@ -126,7 +145,10 @@ impl Renderer {
         for (batch, quads) in frame.batches() {
             let tex = match batch.source {
                 Source::White => None,
-                source => match self.cache.get(&mut self.gx, &engine.assets, &frame.masks, source) {
+                source => match self
+                    .cache
+                    .get(&mut self.gx, &engine.assets, &frame.masks, source)
+                {
                     Some(tex) => Some(tex),
                     None => continue,
                 },
@@ -139,7 +161,13 @@ impl Renderer {
                     for q in quads {
                         let corners = vertices(q, layout);
                         for pass in console::adjust_passes(adjust, q.colors) {
-                            set_state(&mut current, State { blend: pass.blend, ..state });
+                            set_state(
+                                &mut current,
+                                State {
+                                    blend: pass.blend,
+                                    ..state
+                                },
+                            );
                             draw_pass(tex, pass, corners);
                         }
                     }
@@ -147,10 +175,17 @@ impl Renderer {
                 adjust => {
                     set_state(&mut current, state);
                     self.vertices.clear();
-                    self.vertices.extend(quads.iter().flat_map(|q| match adjust {
-                        Some(adjust) => vertices(&Quad { colors: q.colors.map(|c| console::adjusted_color(adjust, c)), ..*q }, layout),
-                        None => vertices(q, layout),
-                    }));
+                    self.vertices
+                        .extend(quads.iter().flat_map(|q| match adjust {
+                            Some(adjust) => vertices(
+                                &Quad {
+                                    colors: q.colors.map(|c| console::adjusted_color(adjust, c)),
+                                    ..*q
+                                },
+                                layout,
+                            ),
+                            None => vertices(q, layout),
+                        }));
                     for chunk in self.vertices.chunks(QUADS_PER_DRAW * 4) {
                         draw_vertices(tex, read(&batch), None, chunk);
                     }
@@ -164,12 +199,23 @@ impl Renderer {
     }
 
     fn clear(&mut self, color: u32) {
-        let state = State { blend: console::BLEND_OPAQUE, scissored: 0, scissor: [0; 4], matrix: console::projection(&IDENTITY, self.target.x, self.target.y) };
+        let state = State {
+            blend: console::BLEND_OPAQUE,
+            scissored: 0,
+            scissor: [0; 4],
+            matrix: console::projection(&IDENTITY, self.target.x, self.target.y),
+        };
         // SAFETY: the state lives for the call.
         unsafe { sys::ewii_state(&state) };
         let color = gx_color(color | 0xff00_0000);
         let (w, h) = (self.target.x, self.target.y);
-        let corners = [(0.0, 0.0), (w, 0.0), (w, h), (0.0, h)].map(|(x, y)| Vertex { x, y, color, u: 0.0, v: 0.0 });
+        let corners = [(0.0, 0.0), (w, 0.0), (w, h), (0.0, h)].map(|(x, y)| Vertex {
+            x,
+            y,
+            color,
+            u: 0.0,
+            v: 0.0,
+        });
         draw_vertices(std::ptr::null_mut(), sys::READ_RGBA, None, &corners);
     }
 }
@@ -177,7 +223,10 @@ impl Renderer {
 fn fit_atlas(atlas: &mut GlyphAtlas) {
     let config = atlas.config();
     if config.page_size > texture::UI_MAX_SIZE && atlas.pages().is_empty() {
-        *atlas = GlyphAtlas::new(AtlasConfig { page_size: texture::UI_MAX_SIZE, ..config });
+        *atlas = GlyphAtlas::new(AtlasConfig {
+            page_size: texture::UI_MAX_SIZE,
+            ..config
+        });
     }
 }
 
@@ -192,7 +241,15 @@ fn set_state(current: &mut Option<State>, state: State) {
 fn draw_vertices(tex: *mut Texture, read: i32, plane: Option<u8>, corners: &[Vertex]) {
     // SAFETY: `tex` is a live texture or null, and the corners (at most QUADS_PER_DRAW quads) live for the call, which
     // copies them into GX's command stream.
-    unsafe { sys::ewii_draw(tex, read, plane.map_or(0, i32::from), corners.as_ptr(), (corners.len() / 4) as u32) }
+    unsafe {
+        sys::ewii_draw(
+            tex,
+            read,
+            plane.map_or(0, i32::from),
+            corners.as_ptr(),
+            (corners.len() / 4) as u32,
+        )
+    }
 }
 
 fn draw_pass(tex: *mut Texture, pass: Pass, mut corners: [Vertex; 4]) {

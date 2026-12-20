@@ -29,7 +29,12 @@ mod channel {
             if channel < 0 {
                 return Err(format!("no output channel ({channel:#x})"));
             }
-            Ok(Channel { channel, ring: Ring::new(FRAMES as usize), late: 0, refused: 0 })
+            Ok(Channel {
+                channel,
+                ring: Ring::new(FRAMES as usize),
+                late: 0,
+                refused: 0,
+            })
         }
     }
 
@@ -71,7 +76,13 @@ mod channel {
 
         fn finish(&mut self) -> String {
             let (size, used) = sys::stack_use();
-            format!(", {} handed over late, {} refused; stack {} of {} KiB used", self.late, self.refused, used / 1024, size / 1024)
+            format!(
+                ", {} handed over late, {} refused; stack {} of {} KiB used",
+                self.late,
+                self.refused,
+                used / 1024,
+                size / 1024
+            )
         }
     }
 

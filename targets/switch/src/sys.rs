@@ -40,7 +40,10 @@ pub fn fill_random(dest: &mut [u8]) -> Result<(), ::getrandom::Error> {
 }
 
 #[unsafe(no_mangle)]
-unsafe extern "Rust" fn __getrandom_v03_custom(dest: *mut u8, len: usize) -> Result<(), getrandom03::Error> {
+unsafe extern "Rust" fn __getrandom_v03_custom(
+    dest: *mut u8,
+    len: usize,
+) -> Result<(), getrandom03::Error> {
     // SAFETY: getrandom 0.3 and 0.4 pass a writable buffer of `len` bytes.
     unsafe { getrandom(dest.cast(), len, 0) };
     Ok(())

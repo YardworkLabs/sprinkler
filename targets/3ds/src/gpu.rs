@@ -24,7 +24,12 @@ impl Gpu for Pica {
     type Texture = *mut C3dTex;
     const SIDES: RangeInclusive<u32> = texture::MIN_SIZE..=texture::MAX_SIZE;
 
-    fn create(&mut self, layout: Layout, format: Format, filtering: Filtering) -> Option<*mut C3dTex> {
+    fn create(
+        &mut self,
+        layout: Layout,
+        format: Format,
+        filtering: Filtering,
+    ) -> Option<*mut C3dTex> {
         new_texture(layout, filtering, format)
     }
 
@@ -44,11 +49,27 @@ impl Gpu for Pica {
         cooked::tiles(&cooked::header(data)?)
     }
 
-    fn write_image(&mut self, tex: *mut C3dTex, layout: Layout, format: Format, data: &TextureData, tile: u32) -> bool {
+    fn write_image(
+        &mut self,
+        tex: *mut C3dTex,
+        layout: Layout,
+        format: Format,
+        data: &TextureData,
+        tile: u32,
+    ) -> bool {
         // SAFETY: the texture holds `layout` in `format`, and the GPU is not reading it (see the top).
-        let texels = unsafe { std::slice::from_raw_parts_mut(sys::e3ds_texture_data(tex).cast::<u8>(), layout.texels() * format.texel_bytes()) };
+        let texels = unsafe {
+            std::slice::from_raw_parts_mut(
+                sys::e3ds_texture_data(tex).cast::<u8>(),
+                layout.texels() * format.texel_bytes(),
+            )
+        };
         let written = match cooked::header(data) {
-            Some(header) => self.0.read(Path::new(crate::ASSET_ROOT), &header, tile, texels).inspect_err(|e| log::warn!("{}: {e}", header.texels)).is_ok(),
+            Some(header) => self
+                .0
+                .read(Path::new(crate::ASSET_ROOT), &header, tile, texels)
+                .inspect_err(|e| log::warn!("{}: {e}", header.texels))
+                .is_ok(),
             None => {
                 texture::tile_image(data, layout, format, texels);
                 true
@@ -62,7 +83,14 @@ impl Gpu for Pica {
     fn write_mask(&mut self, tex: *mut C3dTex, layout: Layout, mask: &Mask) {
         // SAFETY: the texture holds one byte a texel for `layout`, and the GPU is not reading it (see the top).
         unsafe {
-            texture::tile_mask(mask, layout, std::slice::from_raw_parts_mut(sys::e3ds_texture_data(tex).cast::<u8>(), layout.texels()));
+            texture::tile_mask(
+                mask,
+                layout,
+                std::slice::from_raw_parts_mut(
+                    sys::e3ds_texture_data(tex).cast::<u8>(),
+                    layout.texels(),
+                ),
+            );
             sys::e3ds_texture_flush(tex);
         }
     }
@@ -72,10 +100,20 @@ impl Gpu for Pica {
         unsafe { sys::linearSpaceFree() as usize >= bytes + LINEAR_RESERVE }
     }
 
-    fn write_glyphs(&mut self, tex: *mut C3dTex, layout: Layout, pixels: &[u8], size: u32, region: [u32; 4]) {
+    fn write_glyphs(
+        &mut self,
+        tex: *mut C3dTex,
+        layout: Layout,
+        pixels: &[u8],
+        size: u32,
+        region: [u32; 4],
+    ) {
         // SAFETY: as in `write_mask`; the page's side is a power of two the layout keeps.
         unsafe {
-            let texels = std::slice::from_raw_parts_mut(sys::e3ds_texture_data(tex).cast::<u8>(), layout.texels());
+            let texels = std::slice::from_raw_parts_mut(
+                sys::e3ds_texture_data(tex).cast::<u8>(),
+                layout.texels(),
+            );
             texture::tile_a8(pixels, size, region, layout, texels);
             sys::e3ds_texture_flush(tex);
         }
@@ -111,7 +149,11 @@ impl Renderer {
         let white = new_texture(layout, Filtering::NEAREST, Format::Rgba8)?;
         // SAFETY: C3D_TexInit allocated `byte_len` bytes of RGBA8 texels for this layout.
         unsafe {
-            std::ptr::write_bytes(sys::e3ds_texture_data(white).cast::<u8>(), 0xff, layout.byte_len());
+            std::ptr::write_bytes(
+                sys::e3ds_texture_data(white).cast::<u8>(),
+                0xff,
+                layout.byte_len(),
+            );
             sys::e3ds_texture_flush(white);
         }
         Some(Self {
@@ -139,7 +181,11 @@ impl Renderer {
         draw::collect(engine, target, &mut frame);
         let clear = rgba32(engine.clear_color);
         #[cfg(feature = "render3d")]
-        let top = self.scene.as_ref().and_then(|_| crate::render3d::clear_color(engine)).unwrap_or(clear);
+        let top = self
+            .scene
+            .as_ref()
+            .and_then(|_| crate::render3d::clear_color(engine))
+            .unwrap_or(clear);
         #[cfg(not(feature = "render3d"))]
         let top = {
             self.warn_scene(engine);
@@ -164,7 +210,10 @@ impl Renderer {
             self.cache.upload_glyphs(&mut self.gpu, atlas);
         }
         self.draw(engine, &frame);
-        let quads = engine.services.get::<SecondScreen>().map_or(&[][..], |screen| &screen.quads);
+        let quads = engine
+            .services
+            .get::<SecondScreen>()
+            .map_or(&[][..], |screen| &screen.quads);
         self.second_used = !quads.is_empty();
         self.second_time = None;
         // SAFETY: a plain flag read and clear in the shim.
@@ -172,13 +221,19 @@ impl Renderer {
             self.shown = None;
         }
         let revision = |id| engine.assets.textures.revision(id);
-        if !self.shown.as_ref().is_some_and(|shown| shown.shows(clear, quads, revision)) {
+        if !self
+            .shown
+            .as_ref()
+            .is_some_and(|shown| shown.shows(clear, quads, revision))
+        {
             let start = Instant::now();
             let mut second = std::mem::take(&mut self.second);
             draw::collect_second(engine, &mut second);
             // SAFETY: inside the frame begun above.
             unsafe { sys::e3ds_second_begin(clear) };
-            self.shown = self.draw(engine, &second).then(|| Shown::new(clear, quads, revision));
+            self.shown = self
+                .draw(engine, &second)
+                .then(|| Shown::new(clear, quads, revision));
             self.second = second;
             self.second_time = Some(start.elapsed());
         }
@@ -193,16 +248,24 @@ impl Renderer {
         let mut complete = true;
         let mut current = None;
         'draw: for (batch, quads) in frame.batches() {
-            let bound = match (batch.source, self.cache.tiles(&self.gpu, &engine.assets, batch.source)) {
+            let bound = match (
+                batch.source,
+                self.cache.tiles(&self.gpu, &engine.assets, batch.source),
+            ) {
                 (Source::Texture(id), Some(tiles)) => Bound::Tiles(id, tiles),
                 (Source::White, _) => Bound::Whole(self.white.0, self.white.1),
-                (source, _) => match self.cache.get(&mut self.gpu, &engine.assets, &frame.masks, source) {
-                    Some((tex, layout)) => Bound::Whole(tex, layout),
-                    None => {
-                        complete = false;
-                        continue;
+                (source, _) => {
+                    match self
+                        .cache
+                        .get(&mut self.gpu, &engine.assets, &frame.masks, source)
+                    {
+                        Some((tex, layout)) => Bound::Whole(tex, layout),
+                        None => {
+                            complete = false;
+                            continue;
+                        }
                     }
-                },
+                }
             };
             let state = state(&batch, &frame.views);
             if current != Some(state) {
@@ -216,11 +279,13 @@ impl Renderer {
                     Bound::Tiles(id, tiles) => {
                         self.pieces.clear();
                         tiles.split(quad, &mut self.pieces);
-                        self.pieces.iter().all(|(tile, piece)| match self.cache.tile(&mut self.gpu, &engine.assets, id, *tile) {
-                            Some((tex, layout)) => draw_quad(tex, piece, layout),
-                            None => {
-                                complete = false;
-                                true
+                        self.pieces.iter().all(|(tile, piece)| {
+                            match self.cache.tile(&mut self.gpu, &engine.assets, id, *tile) {
+                                Some((tex, layout)) => draw_quad(tex, piece, layout),
+                                None => {
+                                    complete = false;
+                                    true
+                                }
                             }
                         })
                     }
@@ -228,7 +293,9 @@ impl Renderer {
                 if !drawn {
                     complete = false;
                     if !std::mem::replace(&mut self.warned_full, true) {
-                        log::warn!("more than citro2d's object limit in one frame: the rest of the frame is not drawn");
+                        log::warn!(
+                            "more than citro2d's object limit in one frame: the rest of the frame is not drawn"
+                        );
                     }
                     break 'draw;
                 }
@@ -239,11 +306,19 @@ impl Renderer {
 
     #[cfg(not(feature = "render3d"))]
     fn warn_scene(&mut self, engine: &Engine) {
-        let Some(frames) = &mut self.scene_check else { return };
+        let Some(frames) = &mut self.scene_check else {
+            return;
+        };
         if *frames > 0 {
             *frames -= 1;
-        } else if engine.services.get::<ember_core::ember_gfx::Frame3d>().is_some_and(|f| f.active) {
-            log::warn!("the game draws a 3D scene, which this build leaves out: build it with tools/3ds/build-3dsx.sh --render3d");
+        } else if engine
+            .services
+            .get::<ember_core::ember_gfx::Frame3d>()
+            .is_some_and(|f| f.active)
+        {
+            log::warn!(
+                "the game draws a 3D scene, which this build leaves out: build it with tools/3ds/build-3dsx.sh --render3d"
+            );
             self.scene_check = None;
         } else {
             *frames = 59;
@@ -252,7 +327,9 @@ impl Renderer {
 }
 
 fn settle_preparations(engine: &mut Engine) {
-    let Some(requests) = engine.services.get_mut::<GpuPreparations>() else { return };
+    let Some(requests) = engine.services.get_mut::<GpuPreparations>() else {
+        return;
+    };
     if !requests.has_queued() {
         return;
     }
@@ -262,14 +339,19 @@ fn settle_preparations(engine: &mut Engine) {
         }
         requests.finish_pipelines(id, true);
     }
-    for completion in requests.prepare(true, &engine.assets, || 0, |_| Some(true)).completions {
+    for completion in requests
+        .prepare(true, &engine.assets, || 0, |_| Some(true))
+        .completions
+    {
         completion.finish();
     }
 }
 
 fn texture_cache() -> TextureCache<*mut C3dTex> {
     let mut cache = TextureCache::default();
-    if let Some(kib) = option_env!("EMBER_3DS_TEXTURE_BUDGET_KIB").and_then(|kib| kib.parse::<usize>().ok()) {
+    if let Some(kib) =
+        option_env!("EMBER_3DS_TEXTURE_BUDGET_KIB").and_then(|kib| kib.parse::<usize>().ok())
+    {
         cache.set_budget(kib << 10);
     }
     cache
@@ -278,8 +360,22 @@ fn texture_cache() -> TextureCache<*mut C3dTex> {
 fn state(batch: &Batch, views: &[Mat4]) -> State {
     let (combine, adjust) = match batch.adjust {
         Some(adjust) => (sys::COMBINE_ADJUST, adjust),
-        None if batch.source.is_coverage() => (sys::COMBINE_COVERAGE, Adjust { add: 0, sub: 0, saturation: 0 }),
-        None => (sys::COMBINE_TINT, Adjust { add: 0, sub: 0, saturation: 0 }),
+        None if batch.source.is_coverage() => (
+            sys::COMBINE_COVERAGE,
+            Adjust {
+                add: 0,
+                sub: 0,
+                saturation: 0,
+            },
+        ),
+        None => (
+            sys::COMBINE_TINT,
+            Adjust {
+                add: 0,
+                sub: 0,
+                saturation: 0,
+            },
+        ),
     };
     State {
         blend: console::blend_code(batch.blend),
@@ -301,6 +397,14 @@ fn draw_quad(tex: *mut C3dTex, quad: &Quad, layout: Layout) -> bool {
 fn new_texture(layout: Layout, filtering: Filtering, format: Format) -> Option<*mut C3dTex> {
     // SAFETY: allocates a texture of power-of-two sides from 8 to 1024 (every layout here is made with Pica::SIDES).
     let (magnify, minify) = (i32::from(filtering.magnify), i32::from(filtering.minify));
-    let tex = unsafe { sys::e3ds_texture_new(layout.width as u16, layout.height as u16, magnify, minify, texture::gpu_format(format)) };
+    let tex = unsafe {
+        sys::e3ds_texture_new(
+            layout.width as u16,
+            layout.height as u16,
+            magnify,
+            minify,
+            texture::gpu_format(format),
+        )
+    };
     (!tex.is_null()).then_some(tex)
 }

@@ -1,7 +1,9 @@
 use std::collections::HashMap;
 use std::ptr;
 
-use ember_core::ember_gfx::{Aabb, AssetStore, Frame3d, Mat3, Mat4, MeshId, Range, RenderList, Vec3, Vec4, Wrap};
+use ember_core::ember_gfx::{
+    Aabb, AssetStore, Frame3d, Mat3, Mat4, MeshId, Range, RenderList, Vec3, Vec4, Wrap,
+};
 use ember_core::{Color, Engine};
 use ember_mesh3d::cache::{self, MeshCache, Vertex};
 use ember_mesh3d::light::{self, Cone, Kind, Light};
@@ -16,7 +18,12 @@ use crate::sys::r3d::{self, Draw, Light as GeLight, Scene as SceneParams};
 use crate::sys::{EpTexture, MeshVertex};
 
 const ASPECT: f32 = crate::WINDOW_WIDTH as f32 / crate::WINDOW_HEIGHT as f32;
-const GE_DEPTH: Mat4 = Mat4::from_cols(Vec4::X, Vec4::Y, Vec4::new(0.0, 0.0, 2.0, 0.0), Vec4::new(0.0, 0.0, -1.0, 1.0));
+const GE_DEPTH: Mat4 = Mat4::from_cols(
+    Vec4::X,
+    Vec4::Y,
+    Vec4::new(0.0, 0.0, 2.0, 0.0),
+    Vec4::new(0.0, 0.0, -1.0, 1.0),
+);
 const FAR_DEPTH: f32 = 1.0 - 1.0 / 32767.5;
 
 #[derive(Clone, Copy)]
@@ -34,11 +41,26 @@ impl cache::Gpu for Main {
     type Index = u16;
 
     fn color(linear: Vec4) -> [u8; 4] {
-        rgba32(Color { r: linear.x, g: linear.y, b: linear.z, a: linear.w }).to_le_bytes()
+        rgba32(Color {
+            r: linear.x,
+            g: linear.y,
+            b: linear.z,
+            a: linear.w,
+        })
+        .to_le_bytes()
     }
 
-    fn create(&mut self, vertices: &[Vertex], indices: Option<&[u16]>, skinned: bool) -> Option<Buffers> {
-        let (v, vertex_count) = if skinned { (ptr::null_mut(), 0) } else { (upload(vertices.iter().map(ge_vertex))?, vertices.len()) };
+    fn create(
+        &mut self,
+        vertices: &[Vertex],
+        indices: Option<&[u16]>,
+        skinned: bool,
+    ) -> Option<Buffers> {
+        let (v, vertex_count) = if skinned {
+            (ptr::null_mut(), 0)
+        } else {
+            (upload(vertices.iter().map(ge_vertex))?, vertices.len())
+        };
         let (indices, count) = match indices {
             Some(indices) => match upload(indices.iter().copied()) {
                 Some(i) => (i, indices.len()),
@@ -58,7 +80,12 @@ impl cache::Gpu for Main {
             }
             return None;
         };
-        Some(Buffers { vertices: v, vertex_count, indices, count })
+        Some(Buffers {
+            vertices: v,
+            vertex_count,
+            indices,
+            count,
+        })
     }
 
     fn free(&mut self, mesh: Buffers) {
@@ -73,11 +100,18 @@ impl cache::Gpu for Main {
 }
 
 fn ge_vertex(v: &Vertex) -> MeshVertex {
-    MeshVertex { uv: v.uv, color: u32::from_le_bytes(v.color), normal: v.normal, position: v.position }
+    MeshVertex {
+        uv: v.uv,
+        color: u32::from_le_bytes(v.color),
+        normal: v.normal,
+        position: v.position,
+    }
 }
 
 fn writeback<T>(data: &[T]) {
-    let Ok(bytes) = u32::try_from(size_of_val(data)) else { return };
+    let Ok(bytes) = u32::try_from(size_of_val(data)) else {
+        return;
+    };
     if bytes == 0 {
         return;
     }
@@ -118,14 +152,25 @@ impl Skinned {
         self.done.clear();
     }
 
-    fn skin(&mut self, id: MeshId, bind_pose: &[Vertex], skin: Option<Range>, list: &RenderList, assets: &AssetStore) -> Option<(&[MeshVertex], Aabb)> {
+    fn skin(
+        &mut self,
+        id: MeshId,
+        bind_pose: &[Vertex],
+        skin: Option<Range>,
+        list: &RenderList,
+        assets: &AssetStore,
+    ) -> Option<(&[MeshVertex], Aabb)> {
         let len = bind_pose.len();
         let key = (id.0, skin.map(|r| (r.start, r.count)));
         if let Some(&(i, bounds)) = self.done.get(&key) {
             return Some((&self.buffers[i][..len], bounds));
         }
         let joints = match skin {
-            Some(r) => Some((assets.meshes.get(id)?, list.joint_matrices.get(r.start as usize..(r.start.checked_add(r.count)? as usize))?)),
+            Some(r) => Some((
+                assets.meshes.get(id)?,
+                list.joint_matrices
+                    .get(r.start as usize..(r.start.checked_add(r.count)? as usize))?,
+            )),
             None => None,
         };
         self.scratch.clear();
@@ -146,7 +191,10 @@ impl Skinned {
     }
 
     fn take(&mut self, len: usize) -> Option<usize> {
-        match self.buffers[self.used..].iter().position(|b| b.len() >= len) {
+        match self.buffers[self.used..]
+            .iter()
+            .position(|b| b.len() >= len)
+        {
             Some(i) => self.buffers.swap(self.used, self.used + i),
             None => {
                 let mut buffer = Vec::new();
@@ -181,17 +229,38 @@ pub struct Renderer3d {
 
 pub fn clear_color(engine: &Engine) -> Option<u32> {
     let c = scene_list(engine)?.settings.clear_color;
-    Some(rgba32(Color { r: c.x, g: c.y, b: c.z, a: c.w }))
+    Some(rgba32(Color {
+        r: c.x,
+        g: c.y,
+        b: c.z,
+        a: c.w,
+    }))
 }
 
 fn scene_list(engine: &Engine) -> Option<&RenderList> {
-    engine.services.get::<Frame3d>().filter(|f| f.active && f.main_enabled).map(|f| &f.main)
+    engine
+        .services
+        .get::<Frame3d>()
+        .filter(|f| f.active && f.main_enabled)
+        .map(|f| &f.main)
 }
 
 fn fit_key(light: &Light) -> Light {
     let kind = match light.kind {
-        Kind::Directional { .. } => Kind::Directional { to_light: Vec3::ZERO },
-        Kind::Local { range, decay, cone, .. } => Kind::Local { position: Vec3::ZERO, range, decay, cone: cone.map(|c| Cone { axis: Vec3::ZERO, ..c }) },
+        Kind::Directional { .. } => Kind::Directional {
+            to_light: Vec3::ZERO,
+        },
+        Kind::Local {
+            range, decay, cone, ..
+        } => Kind::Local {
+            position: Vec3::ZERO,
+            range,
+            decay,
+            cone: cone.map(|c| Cone {
+                axis: Vec3::ZERO,
+                ..c
+            }),
+        },
     };
     Light { kind, ..*light }
 }
@@ -219,7 +288,12 @@ impl Renderer3d {
         }
     }
 
-    pub fn draw<G: Gpu<Texture = *mut EpTexture>>(&mut self, engine: &Engine, gpu: &mut G, textures: &mut TextureCache<*mut EpTexture>) {
+    pub fn draw<G: Gpu<Texture = *mut EpTexture>>(
+        &mut self,
+        engine: &Engine,
+        gpu: &mut G,
+        textures: &mut TextureCache<*mut EpTexture>,
+    ) {
         self.skinned.begin_frame();
         let assets = &engine.assets;
         self.meshes.begin_frame(&mut Main, assets);
@@ -229,14 +303,21 @@ impl Renderer3d {
         self.meshes.end_frame();
     }
 
-    fn draw_scene<G: Gpu<Texture = *mut EpTexture>>(&mut self, list: &RenderList, assets: &AssetStore, gpu: &mut G, textures: &mut TextureCache<*mut EpTexture>) {
+    fn draw_scene<G: Gpu<Texture = *mut EpTexture>>(
+        &mut self,
+        list: &RenderList,
+        assets: &AssetStore,
+        gpu: &mut G,
+        textures: &mut TextureCache<*mut EpTexture>,
+    ) {
         scene::collect(list, assets, ASPECT, SLOTS, &mut self.scene);
         let scale = light::exposure_scale(&list.settings);
         let view = self.scene.camera.view;
         self.set_lights(view, scale);
         let projection = GE_DEPTH * self.scene.camera.projection;
         let w = projection.row(3);
-        let far_projection = Mat4::from_cols(projection.row(0), projection.row(1), w * FAR_DEPTH, w).transpose();
+        let far_projection =
+            Mat4::from_cols(projection.row(0), projection.row(1), w * FAR_DEPTH, w).transpose();
         let params = SceneParams {
             projection: projection.to_cols_array(),
             far_projection: far_projection.to_cols_array(),
@@ -252,7 +333,9 @@ impl Renderer3d {
                 Some(d) => drawn += u32::from(d),
                 None => {
                     if !std::mem::replace(&mut self.warned_full, true) {
-                        log::warn!("render3d: the scene's half of the display list is full, the rest of the 3D scene is not drawn");
+                        log::warn!(
+                            "render3d: the scene's half of the display list is full, the rest of the 3D scene is not drawn"
+                        );
                     }
                     break;
                 }
@@ -284,12 +367,26 @@ impl Renderer3d {
             if !matches!(cached, Some((l, s, _)) if *l == key && *s == scale) {
                 *cached = Some((key, scale, Fit::new(light, scale)));
             }
-            let Some((_, _, Some(fit))) = *cached else { continue };
+            let Some((_, _, Some(fit))) = *cached else {
+                continue;
+            };
             let (kind, position, direction) = match light.kind {
-                Kind::Directional { to_light } => (r3d::DIRECTIONAL, view.transform_vector3(to_light).normalize_or(Vec3::Z), Vec3::ZERO),
+                Kind::Directional { to_light } => (
+                    r3d::DIRECTIONAL,
+                    view.transform_vector3(to_light).normalize_or(Vec3::Z),
+                    Vec3::ZERO,
+                ),
                 Kind::Local { position, cone, .. } => {
                     let direction = cone.map_or(Vec3::ZERO, |c| -view.transform_vector3(c.axis));
-                    (if cone.is_some() { r3d::SPOT } else { r3d::POINT }, view.transform_point3(position), direction)
+                    (
+                        if cone.is_some() {
+                            r3d::SPOT
+                        } else {
+                            r3d::POINT
+                        },
+                        view.transform_point3(position),
+                        direction,
+                    )
                 }
             };
             let (exponent, cutoff) = fit.spot.unwrap_or_default();
@@ -302,14 +399,32 @@ impl Renderer3d {
                 kind,
                 specular: 1,
             });
-            self.slots.push(SlotColor { color: fit.color, specular: true, everywhere: kind == r3d::DIRECTIONAL });
+            self.slots.push(SlotColor {
+                color: fit.color,
+                specular: true,
+                everywhere: kind == r3d::DIRECTIONAL,
+            });
         }
         let hemisphere = lighting::hemisphere(self.scene.lights.hemisphere, scale);
         self.ambient = hemisphere.flat;
         if self.lights.len() < SLOTS && hemisphere.light.max_element() > 0.0 {
-            let towards = view.transform_vector3(if hemisphere.from_sky { Vec3::Y } else { Vec3::NEG_Y }).normalize_or(Vec3::Y);
-            self.lights.push(GeLight { position: towards.to_array(), kind: r3d::DIRECTIONAL, ..Default::default() });
-            self.slots.push(SlotColor { color: hemisphere.light, specular: false, everywhere: true });
+            let towards = view
+                .transform_vector3(if hemisphere.from_sky {
+                    Vec3::Y
+                } else {
+                    Vec3::NEG_Y
+                })
+                .normalize_or(Vec3::Y);
+            self.lights.push(GeLight {
+                position: towards.to_array(),
+                kind: r3d::DIRECTIONAL,
+                ..Default::default()
+            });
+            self.slots.push(SlotColor {
+                color: hemisphere.light,
+                specular: false,
+                everywhere: true,
+            });
             self.ambient = hemisphere.ambient;
         }
     }
@@ -325,58 +440,110 @@ impl Renderer3d {
         view: Mat4,
         scale: f32,
     ) -> Option<bool> {
-        let (Some((buffers, bind_pose)), Some(mesh)) = (self.meshes.get(&mut Main, assets, item.mesh), assets.meshes.get(item.mesh)) else { return Some(false) };
+        let (Some((buffers, bind_pose)), Some(mesh)) = (
+            self.meshes.get(&mut Main, assets, item.mesh),
+            assets.meshes.get(item.mesh),
+        ) else {
+            return Some(false);
+        };
         let model_view = view * item.world;
         if buffers.count == 0 || Mat3::from_mat4(model_view).determinant().abs() < 1e-12 {
             return Some(false);
         }
         // SAFETY: the cache's live buffers, `count` indices when not null.
-        let indices = (!buffers.indices.is_null()).then(|| unsafe { std::slice::from_raw_parts(buffers.indices, buffers.count as usize) });
+        let indices = (!buffers.indices.is_null()).then(|| unsafe {
+            std::slice::from_raw_parts(buffers.indices, buffers.count as usize)
+        });
         let (vertices, bounds) = if bind_pose.is_empty() {
             // SAFETY: a mesh that is not skinned has its `vertex_count` vertices.
-            (unsafe { std::slice::from_raw_parts(buffers.vertices, buffers.vertex_count) }, mesh.bounds)
+            (
+                unsafe { std::slice::from_raw_parts(buffers.vertices, buffers.vertex_count) },
+                mesh.bounds,
+            )
         } else {
-            match self.skinned.skin(item.mesh, bind_pose, item.skin, list, assets) {
+            match self
+                .skinned
+                .skin(item.mesh, bind_pose, item.skin, list, assets)
+            {
                 Some(skinned) => skinned,
                 None => return Some(false),
             }
         };
         let s = &match item.surface {
-            s if !s.lit && s.tone_mapped => Surface { color: light::tone_map(s.color.truncate(), &list.settings).extend(s.color.w), ..s },
+            s if !s.lit && s.tone_mapped => Surface {
+                color: light::tone_map(s.color.truncate(), &list.settings).extend(s.color.w),
+                ..s
+            },
             s => s,
         };
-        let texture = s.texture.and_then(|id| Some((textures.get(gpu, assets, &[], Source::Texture(id.0))?, assets.textures.get(id)?.sampler)));
+        let texture = s.texture.and_then(|id| {
+            Some((
+                textures.get(gpu, assets, &[], Source::Texture(id.0))?,
+                assets.textures.get(id)?.sampler,
+            ))
+        });
         let (texture, uv_scale, repeat) = match texture {
             Some(((tex, layout), sampler)) => {
                 let (u, v) = layout.uv(1.0, 1.0);
-                let repeats = |wrap: Wrap, image: u32, side: u32| image == side && wrap != Wrap::ClampToEdge;
-                let repeat = (u8::from(repeats(sampler.wrap_u, layout.image_width, layout.width)) * r3d::REPEAT_U)
-                    | (u8::from(repeats(sampler.wrap_v, layout.image_height, layout.height)) * r3d::REPEAT_V);
+                let repeats =
+                    |wrap: Wrap, image: u32, side: u32| image == side && wrap != Wrap::ClampToEdge;
+                let repeat = (u8::from(repeats(sampler.wrap_u, layout.image_width, layout.width))
+                    * r3d::REPEAT_U)
+                    | (u8::from(repeats(sampler.wrap_v, layout.image_height, layout.height))
+                        * r3d::REPEAT_V);
                 (tex.cast_const(), [u, v], repeat)
             }
             None => (ptr::null(), [1.0, 1.0], 0),
         };
-        let colors = lighting::colors(s, &self.slots, self.ambient, scale, specular(&mut self.specular, s.roughness));
+        let colors = lighting::colors(
+            s,
+            &self.slots,
+            self.ambient,
+            scale,
+            specular(&mut self.specular, s.roughness),
+        );
         let clip = self.scene.camera.projection * model_view;
         let halve = s.lit && colors.lights != 0;
-        let (vertices, indices, count, copied) = if clip::needs_cpu(&clip, &bounds, buffers.count as usize / 3, halve) {
+        let (vertices, indices, count, copied) = if clip::needs_cpu(
+            &clip,
+            &bounds,
+            buffers.count as usize / 3,
+            halve,
+        ) {
             // SAFETY: between ep_r3d_begin and ep_r3d_end.
             let room = unsafe { r3d::ep_r3d_room() } as usize;
             if room == 0 {
                 return None;
             }
-            match self.clipper.triangles(vertices, indices, clip, s.cull, halve, room) {
+            match self
+                .clipper
+                .triangles(vertices, indices, clip, s.cull, halve, room)
+            {
                 Some(cut) if cut.indices.is_empty() => return Some(false),
-                Some(cut) => (cut.vertices.as_ptr(), cut.indices.as_ptr(), cut.indices.len() as u32, cut.vertices.len() as u32),
+                Some(cut) => (
+                    cut.vertices.as_ptr(),
+                    cut.indices.as_ptr(),
+                    cut.indices.len() as u32,
+                    cut.vertices.len() as u32,
+                ),
                 None => {
                     if !std::mem::replace(&mut self.warned_cut, true) {
-                        log::warn!("render3d: mesh {} cuts into more triangles than the {} KiB left of the scene's display list, not drawn", mesh.name, room / 1024);
+                        log::warn!(
+                            "render3d: mesh {} cuts into more triangles than the {} KiB left of the scene's display list, not drawn",
+                            mesh.name,
+                            room / 1024
+                        );
                     }
                     return Some(false);
                 }
             }
         } else {
-            (vertices.as_ptr(), indices.map_or(ptr::null(), <[u16]>::as_ptr), buffers.count, 0)
+            (
+                vertices.as_ptr(),
+                indices.map_or(ptr::null(), <[u16]>::as_ptr),
+                buffers.count,
+                0,
+            )
         };
         let draw = Draw {
             model_view: model_view.to_cols_array(),
@@ -404,8 +571,11 @@ impl Renderer3d {
                 Cull::Front => r3d::CULL_FRONT,
                 Cull::None => r3d::CULL_NONE,
             },
-            depth: (u8::from(s.depth_test) * r3d::DEPTH_TEST) | (u8::from(s.depth_write) * r3d::DEPTH_WRITE),
-            alpha_ref: s.cutoff.map_or(0, |c| (c * 255.0).round().clamp(1.0, 255.0) as u8),
+            depth: (u8::from(s.depth_test) * r3d::DEPTH_TEST)
+                | (u8::from(s.depth_write) * r3d::DEPTH_WRITE),
+            alpha_ref: s
+                .cutoff
+                .map_or(0, |c| (c * 255.0).round().clamp(1.0, 255.0) as u8),
             repeat,
             vertex_colors: u8::from(s.vertex_colors),
             far: u8::from(s.far),

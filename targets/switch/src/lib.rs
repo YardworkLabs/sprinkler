@@ -34,20 +34,41 @@ pub fn scale_factor(height: u32) -> f64 {
 }
 
 pub fn project(assets: &dyn Source) -> (Project, RenderOptions) {
-    let parsed = assets.read(PROJECT_ASSET).map_err(|e| e.to_string()).and_then(|bytes| {
-        let text = std::str::from_utf8(&bytes).map_err(|e| e.to_string())?;
-        ember_project::parse(text).map_err(|e| e.to_string())
-    });
+    let parsed = assets
+        .read(PROJECT_ASSET)
+        .map_err(|e| e.to_string())
+        .and_then(|bytes| {
+            let text = std::str::from_utf8(&bytes).map_err(|e| e.to_string())?;
+            ember_project::parse(text).map_err(|e| e.to_string())
+        });
     match parsed {
         Ok(file) => {
-            let name = file.project.id.clone().unwrap_or_else(|| file.project.name.clone());
+            let name = file
+                .project
+                .id
+                .clone()
+                .unwrap_or_else(|| file.project.name.clone());
             let render = RenderOptions::from_engine_settings(&file.default_run_engine());
             let physics = file.engine.physics;
-            (Project { name, physics, config: LoopConfig::from_project_file(file) }, render)
+            (
+                Project {
+                    name,
+                    physics,
+                    config: LoopConfig::from_project_file(file),
+                },
+                render,
+            )
         }
         Err(e) => {
             log::warn!("{PROJECT_ASSET}: {e}");
-            (Project { name: String::new(), config: LoopConfig::default(), physics: None }, RenderOptions::default())
+            (
+                Project {
+                    name: String::new(),
+                    config: LoopConfig::default(),
+                    physics: None,
+                },
+                RenderOptions::default(),
+            )
         }
     }
 }
@@ -66,7 +87,9 @@ pub fn dump_frames(dirs: &[&Path]) -> Vec<u64> {
 }
 
 pub fn fixed_dt(dirs: &[&Path]) -> Option<f32> {
-    let text = dirs.iter().find_map(|dir| std::fs::read_to_string(dir.join(FIXED_DT_FILE)).ok())?;
+    let text = dirs
+        .iter()
+        .find_map(|dir| std::fs::read_to_string(dir.join(FIXED_DT_FILE)).ok())?;
     text.trim().parse().ok().filter(|dt: &f32| *dt > 0.0)
 }
 
@@ -84,7 +107,10 @@ mod tests {
     fn the_packed_project_names_the_save_folder_the_loop_and_the_quality() {
         let assets = MemorySource::new();
         let (fallback, render) = project(&assets);
-        assert_eq!((fallback.name.as_str(), fallback.config.input_policy), ("", InputPolicy::default()));
+        assert_eq!(
+            (fallback.name.as_str(), fallback.config.input_policy),
+            ("", InputPolicy::default())
+        );
         assert_eq!(render.quality, RenderOptions::default().quality);
         assets.insert(
             PROJECT_ASSET,
@@ -96,9 +122,18 @@ mod tests {
         assert_eq!(parsed.name, "My Game");
         assert!(parsed.config.input_policy.touch_mouse);
         assert_eq!(render.quality, QualitySetting::Tier(QualityTier::Medium));
-        assert_eq!(ember_host::storage_dir(SAVE_ROOT, &parsed.name), PathBuf::from("sdmc:/switch/My_Game"));
-        assert_eq!(ember_host::storage_dir(SAVE_ROOT, ""), PathBuf::from("sdmc:/switch/ember"));
-        assert_eq!(ember_host::storage_dir(SAVE_ROOT, "dev.ember.cloth"), PathBuf::from("sdmc:/switch/dev.ember.cloth"));
+        assert_eq!(
+            ember_host::storage_dir(SAVE_ROOT, &parsed.name),
+            PathBuf::from("sdmc:/switch/My_Game")
+        );
+        assert_eq!(
+            ember_host::storage_dir(SAVE_ROOT, ""),
+            PathBuf::from("sdmc:/switch/ember")
+        );
+        assert_eq!(
+            ember_host::storage_dir(SAVE_ROOT, "dev.ember.cloth"),
+            PathBuf::from("sdmc:/switch/dev.ember.cloth")
+        );
     }
 
     #[test]

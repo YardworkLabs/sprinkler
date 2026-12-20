@@ -35,7 +35,8 @@ impl Host for Vita {
 
     fn storage_dir(&mut self, project: &str) -> Option<PathBuf> {
         let title = sys::title_id();
-        let storage = ember_host::storage_dir(crate::SAVE_ROOT, title.as_deref().unwrap_or(project));
+        let storage =
+            ember_host::storage_dir(crate::SAVE_ROOT, title.as_deref().unwrap_or(project));
         #[cfg(dump_frames)]
         {
             self.storage = storage.clone();
@@ -55,13 +56,25 @@ impl Host for Vita {
         let mut raw = sys::Input::default();
         // SAFETY: fills `raw`.
         unsafe { sys::ev_input(&mut raw) };
-        let pad = Pad { buttons: raw.buttons, sticks: [raw.lx, raw.ly, raw.rx, raw.ry] };
+        let pad = Pad {
+            buttons: raw.buttons,
+            sticks: [raw.lx, raw.ly, raw.rx, raw.ry],
+        };
         self.fingers.clear();
-        self.fingers.extend((0..raw.touches as usize).map(|i| Finger { id: raw.ids[i], x: raw.x[i], y: raw.y[i] }));
+        self.fingers
+            .extend((0..raw.touches as usize).map(|i| Finger {
+                id: raw.ids[i],
+                x: raw.x[i],
+                y: raw.y[i],
+            }));
         self.controls.events(pad, &self.fingers, push);
     }
 
-    fn render(&mut self, engine: &mut Engine, #[cfg_attr(not(dump_frames), allow(unused_variables))] frame: &FrameInfo) -> GameResult {
+    fn render(
+        &mut self,
+        engine: &mut Engine,
+        #[cfg_attr(not(dump_frames), allow(unused_variables))] frame: &FrameInfo,
+    ) -> GameResult {
         #[cfg(dump_frames)]
         if self.dumps.contains(&(frame.index + 1)) {
             let mut pixels = vec![0u32; DUMP_PIXELS];
@@ -122,11 +135,16 @@ pub fn run() -> i32 {
                 #[cfg(dump_frames)]
                 storage: PathBuf::new(),
                 #[cfg(dump_frames)]
-                dumps: ember_host::dump::frame_list(option_env!("EMBER_VITA_DUMP_FRAMES").unwrap_or("")),
+                dumps: ember_host::dump::frame_list(
+                    option_env!("EMBER_VITA_DUMP_FRAMES").unwrap_or(""),
+                ),
                 #[cfg(dump_frames)]
                 reference: None,
             };
-            ember_host::run(&mut host, || Ok(ScriptModule::load_linked(ember_script::linked_exports())?)).code()
+            ember_host::run(&mut host, || {
+                Ok(ScriptModule::load_linked(ember_script::linked_exports())?)
+            })
+            .code()
         }
         None => {
             log::error!("no texture memory for the first texture");
@@ -146,7 +164,10 @@ fn dump_frame(storage: &std::path::Path, frame: u64, reference: &[u32]) {
     // SAFETY: the shim waits for the GPU and returns the frame's buffer, which no one writes until
     // two more frames have begun.
     let drawn = unsafe { std::slice::from_raw_parts(sys::ev_frame_pixels(), DUMP_PIXELS) };
-    for (name, pixels) in [(format!("frame-{frame}.tga"), drawn), (format!("frame-{frame}-cpu.tga"), reference)] {
+    for (name, pixels) in [
+        (format!("frame-{frame}.tga"), drawn),
+        (format!("frame-{frame}-cpu.tga"), reference),
+    ] {
         let width = crate::WINDOW_WIDTH as usize;
         let tga = ember_host::dump::tga(width as u16, crate::WINDOW_HEIGHT as u16, |x, y| {
             let [r, g, b, _] = pixels[y * width + x].to_le_bytes();

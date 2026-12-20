@@ -1,3 +1,5 @@
+// Without the skip, rustfmt would rewrite this file inside the engine submodule.
+#[rustfmt::skip]
 #[path = "../../engine/crates/ember-script/linkargs.rs"]
 mod linkargs;
 
@@ -28,21 +30,40 @@ fn main() {
             .file(file)
             .include(libnx.join("include"))
             .define("__SWITCH__", None)
-            .flags(["-march=armv8-a+crc+crypto", "-mtune=cortex-a57", "-mtp=soft", "-O2"])
+            .flags([
+                "-march=armv8-a+crc+crypto",
+                "-mtune=cortex-a57",
+                "-mtp=soft",
+                "-O2",
+            ])
             .pic(true)
             .warnings(true);
         build
     };
     build("shim/switch.c").compile("emberswitch");
-    build("shim/std.c").cargo_metadata(false).compile("emberswitch_std");
-    println!("cargo::rustc-link-search=native={}", std::env::var("OUT_DIR").unwrap());
+    build("shim/std.c")
+        .cargo_metadata(false)
+        .compile("emberswitch_std");
+    println!(
+        "cargo::rustc-link-search=native={}",
+        std::env::var("OUT_DIR").unwrap()
+    );
     println!("cargo::rustc-link-lib=static:+whole-archive=emberswitch_std");
-    println!("cargo::rustc-link-search=native={}", devkitpro.join("portlibs/switch/lib").display());
-    println!("cargo::rustc-link-search=native={}", libnx.join("lib").display());
+    println!(
+        "cargo::rustc-link-search=native={}",
+        devkitpro.join("portlibs/switch/lib").display()
+    );
+    println!(
+        "cargo::rustc-link-search=native={}",
+        libnx.join("lib").display()
+    );
     for lib in ["EGL", "glapi", "drm_nouveau", "stdc++", "nx"] {
         println!("cargo::rustc-link-lib={lib}");
     }
-    println!("cargo::rustc-link-arg-bins=-specs={}", libnx.join("switch.specs").display());
+    println!(
+        "cargo::rustc-link-arg-bins=-specs={}",
+        libnx.join("switch.specs").display()
+    );
     println!("cargo::rustc-link-arg-bins=-Wl,--wrap=pthread_attr_setstacksize");
 
     if std::env::var_os("CARGO_FEATURE_LINKED").is_none() {
@@ -59,7 +80,10 @@ fn main() {
     };
     println!("cargo::rerun-if-changed={}", script.library.display());
     println!("cargo::rerun-if-changed={}", script.linkargs.display());
-    print!("{}", linkargs::directives(&script.items, false, Some("rustc-link-arg-bins")));
+    print!(
+        "{}",
+        linkargs::directives(&script.items, false, Some("rustc-link-arg-bins"))
+    );
     for flag in linkargs::engine_flags(&target) {
         println!("cargo::rustc-link-arg-bins={flag}");
     }

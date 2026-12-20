@@ -46,7 +46,12 @@ static VITA: Layout = Layout {
     product_id: 0,
     capabilities: 0,
     buttons: &BUTTONS,
-    axes: &[GamepadAxis::LeftX, GamepadAxis::LeftY, GamepadAxis::RightX, GamepadAxis::RightY],
+    axes: &[
+        GamepadAxis::LeftX,
+        GamepadAxis::LeftY,
+        GamepadAxis::RightX,
+        GamepadAxis::RightY,
+    ],
 };
 
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -58,7 +63,11 @@ pub struct Pad {
 impl Pad {
     fn reading(&self) -> [Reading; 1] {
         let [lx, ly, rx, ry] = self.sticks;
-        [Reading::new(&VITA, self.buttons, &[byte_axis(lx), -byte_axis(ly), byte_axis(rx), -byte_axis(ry)])]
+        [Reading::new(
+            &VITA,
+            self.buttons,
+            &[byte_axis(lx), -byte_axis(ly), byte_axis(rx), -byte_axis(ry)],
+        )]
     }
 }
 
@@ -71,7 +80,13 @@ pub struct Finger {
 
 impl Finger {
     fn touch(self) -> (u64, Vec2) {
-        (u64::from(self.id), Vec2::new(f32::from(self.x) * TOUCH_SCALE, f32::from(self.y) * TOUCH_SCALE))
+        (
+            u64::from(self.id),
+            Vec2::new(
+                f32::from(self.x) * TOUCH_SCALE,
+                f32::from(self.y) * TOUCH_SCALE,
+            ),
+        )
     }
 }
 
@@ -97,7 +112,10 @@ mod tests {
 
     use super::*;
 
-    const REST: Pad = Pad { buttons: 0, sticks: [128; 4] };
+    const REST: Pad = Pad {
+        buttons: 0,
+        sticks: [128; 4],
+    };
 
     fn scan(controls: &mut Controls, pad: Pad, fingers: &[Finger]) -> Vec<Event> {
         let mut events = Vec::new();
@@ -109,7 +127,18 @@ mod tests {
     fn the_first_scan_connects_a_sony_pad() {
         let mut controls = Controls::default();
         let events = scan(&mut controls, REST, &[]);
-        assert!(matches!(&events[..], [Event::GamepadConnected { device: PAD, vendor_id: 0x054c, rumble: false, .. }]), "{events:?}");
+        assert!(
+            matches!(
+                &events[..],
+                [Event::GamepadConnected {
+                    device: PAD,
+                    vendor_id: 0x054c,
+                    rumble: false,
+                    ..
+                }]
+            ),
+            "{events:?}"
+        );
         assert!(scan(&mut controls, REST, &[]).is_empty());
     }
 
@@ -117,18 +146,40 @@ mod tests {
     fn buttons_report_changes_by_position() {
         let mut controls = Controls::default();
         scan(&mut controls, REST, &[]);
-        let held = Pad { buttons: buttons::CROSS | buttons::L, ..REST };
+        let held = Pad {
+            buttons: buttons::CROSS | buttons::L,
+            ..REST
+        };
         assert_eq!(
             scan(&mut controls, held, &[]),
             [
-                Event::GamepadButton { device: PAD, button: GamepadButton::South, pressed: true },
-                Event::GamepadButton { device: PAD, button: GamepadButton::LeftBumper, pressed: true },
+                Event::GamepadButton {
+                    device: PAD,
+                    button: GamepadButton::South,
+                    pressed: true
+                },
+                Event::GamepadButton {
+                    device: PAD,
+                    button: GamepadButton::LeftBumper,
+                    pressed: true
+                },
             ]
         );
         assert!(scan(&mut controls, held, &[]).is_empty());
         assert_eq!(
-            scan(&mut controls, Pad { buttons: buttons::L, ..REST }, &[]),
-            [Event::GamepadButton { device: PAD, button: GamepadButton::South, pressed: false }]
+            scan(
+                &mut controls,
+                Pad {
+                    buttons: buttons::L,
+                    ..REST
+                },
+                &[]
+            ),
+            [Event::GamepadButton {
+                device: PAD,
+                button: GamepadButton::South,
+                pressed: false
+            }]
         );
     }
 
@@ -137,11 +188,30 @@ mod tests {
         let mut controls = Controls::default();
         scan(&mut controls, REST, &[]);
         assert_eq!(
-            scan(&mut controls, Pad { buttons: 0, sticks: [255, 0, 128, 255] }, &[]),
+            scan(
+                &mut controls,
+                Pad {
+                    buttons: 0,
+                    sticks: [255, 0, 128, 255]
+                },
+                &[]
+            ),
             [
-                Event::GamepadAxis { device: PAD, axis: GamepadAxis::LeftX, value: 1.0 },
-                Event::GamepadAxis { device: PAD, axis: GamepadAxis::LeftY, value: 1.0 },
-                Event::GamepadAxis { device: PAD, axis: GamepadAxis::RightY, value: -1.0 },
+                Event::GamepadAxis {
+                    device: PAD,
+                    axis: GamepadAxis::LeftX,
+                    value: 1.0
+                },
+                Event::GamepadAxis {
+                    device: PAD,
+                    axis: GamepadAxis::LeftY,
+                    value: 1.0
+                },
+                Event::GamepadAxis {
+                    device: PAD,
+                    axis: GamepadAxis::RightY,
+                    value: -1.0
+                },
             ]
         );
     }
@@ -150,18 +220,48 @@ mod tests {
     fn fingers_start_move_and_end_by_id_in_screen_pixels() {
         let mut controls = Controls::default();
         scan(&mut controls, REST, &[]);
-        let a = Finger { id: 3, x: 100, y: 200 };
-        let b = Finger { id: 4, x: 1918, y: 1086 };
-        assert_eq!(scan(&mut controls, REST, &[a]), [Event::Touch { id: 3, phase: TouchPhase::Started, position: Vec2::new(50.0, 100.0) }]);
+        let a = Finger {
+            id: 3,
+            x: 100,
+            y: 200,
+        };
+        let b = Finger {
+            id: 4,
+            x: 1918,
+            y: 1086,
+        };
+        assert_eq!(
+            scan(&mut controls, REST, &[a]),
+            [Event::Touch {
+                id: 3,
+                phase: TouchPhase::Started,
+                position: Vec2::new(50.0, 100.0)
+            }]
+        );
         assert!(scan(&mut controls, REST, &[a]).is_empty());
         let moved = Finger { x: 102, ..a };
         assert_eq!(
             scan(&mut controls, REST, &[moved, b]),
             [
-                Event::Touch { id: 3, phase: TouchPhase::Moved, position: Vec2::new(51.0, 100.0) },
-                Event::Touch { id: 4, phase: TouchPhase::Started, position: Vec2::new(959.0, 543.0) },
+                Event::Touch {
+                    id: 3,
+                    phase: TouchPhase::Moved,
+                    position: Vec2::new(51.0, 100.0)
+                },
+                Event::Touch {
+                    id: 4,
+                    phase: TouchPhase::Started,
+                    position: Vec2::new(959.0, 543.0)
+                },
             ]
         );
-        assert_eq!(scan(&mut controls, REST, &[b]), [Event::Touch { id: 3, phase: TouchPhase::Ended, position: Vec2::new(51.0, 100.0) }]);
+        assert_eq!(
+            scan(&mut controls, REST, &[b]),
+            [Event::Touch {
+                id: 3,
+                phase: TouchPhase::Ended,
+                position: Vec2::new(51.0, 100.0)
+            }]
+        );
     }
 }

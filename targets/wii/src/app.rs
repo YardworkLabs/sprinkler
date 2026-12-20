@@ -79,9 +79,21 @@ pub fn run(load: impl FnOnce() -> GameResult<ScriptModule>) -> ! {
     // SAFETY: called once, before any other shim call that draws or reads the controllers.
     match unsafe { sys::ewii_start(&mut video) } {
         0 => {
-            log::info!("video: {}x{} at {} Hz", video.width, video.height, video.refresh_hz);
+            log::info!(
+                "video: {}x{} at {} Hz",
+                video.width,
+                video.height,
+                video.refresh_hz
+            );
             let renderer = Renderer::new(video.width, video.height);
-            ember_host::run(&mut Wii { video, renderer, controls: Controls::default() }, load);
+            ember_host::run(
+                &mut Wii {
+                    video,
+                    renderer,
+                    controls: Controls::default(),
+                },
+                load,
+            );
         }
         step => log::error!("start-up failed (step {step})"),
     }
@@ -96,7 +108,11 @@ fn memory() -> String {
     let free = if cfg!(target_abi = "gamecube") {
         format!("{} KiB free", m.mem1_free >> 10)
     } else {
-        format!("MEM1 {} KiB free, MEM2 {} KiB free", m.mem1_free >> 10, m.mem2_free >> 10)
+        format!(
+            "MEM1 {} KiB free, MEM2 {} KiB free",
+            m.mem1_free >> 10,
+            m.mem2_free >> 10
+        )
     };
     format!(
         "heap {} KiB in use of {} KiB taken; {free}; main stack {} of {} KiB used; C# runtime block {} KiB",

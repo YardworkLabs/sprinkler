@@ -52,7 +52,14 @@ static NINTENDO_3DS: Layout = Layout {
     product_id: 0,
     capabilities: gamepad_flags::TOUCHPAD,
     buttons: &BUTTONS,
-    axes: &[GamepadAxis::LeftX, GamepadAxis::LeftY, GamepadAxis::RightX, GamepadAxis::RightY, GamepadAxis::LeftTrigger, GamepadAxis::RightTrigger],
+    axes: &[
+        GamepadAxis::LeftX,
+        GamepadAxis::LeftY,
+        GamepadAxis::RightX,
+        GamepadAxis::RightY,
+        GamepadAxis::LeftTrigger,
+        GamepadAxis::RightTrigger,
+    ],
 };
 
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -81,7 +88,12 @@ impl HidState {
     }
 
     fn touch_position(&self) -> Option<Vec2> {
-        (self.held & keys::TOUCH != 0).then(|| Vec2::new(f32::from(self.touch.0) + TOUCH_OFFSET_X, f32::from(self.touch.1)))
+        (self.held & keys::TOUCH != 0).then(|| {
+            Vec2::new(
+                f32::from(self.touch.0) + TOUCH_OFFSET_X,
+                f32::from(self.touch.1),
+            )
+        })
     }
 
     fn touchpad(&self) -> Option<(u16, u16)> {
@@ -122,7 +134,11 @@ impl Hid {
             (Some(at), None) => push(touchpad_event(at, false)),
             _ => {}
         }
-        self.touch.events(TOUCH_ID, now.touch_position().filter(|_| self.pointer), push);
+        self.touch.events(
+            TOUCH_ID,
+            now.touch_position().filter(|_| self.pointer),
+            push,
+        );
     }
 }
 
@@ -143,11 +159,18 @@ mod tests {
     }
 
     fn pointer_only(events: Vec<Event>) -> Vec<Event> {
-        events.into_iter().filter(|e| matches!(e, Event::Touch { .. })).collect()
+        events
+            .into_iter()
+            .filter(|e| matches!(e, Event::Touch { .. }))
+            .collect()
     }
 
     fn touch(x: u16, y: u16) -> HidState {
-        HidState { held: keys::TOUCH, touch: (x, y), ..Default::default() }
+        HidState {
+            held: keys::TOUCH,
+            touch: (x, y),
+            ..Default::default()
+        }
     }
 
     #[test]
@@ -155,7 +178,16 @@ mod tests {
         let mut hid = Hid::default();
         let events = scan(&mut hid, HidState::default());
         assert!(
-            matches!(&events[..], [Event::GamepadConnected { device: PAD, vendor_id: 0x057e, rumble: false, capabilities: gamepad_flags::TOUCHPAD, .. }]),
+            matches!(
+                &events[..],
+                [Event::GamepadConnected {
+                    device: PAD,
+                    vendor_id: 0x057e,
+                    rumble: false,
+                    capabilities: gamepad_flags::TOUCHPAD,
+                    ..
+                }]
+            ),
             "{events:?}"
         );
         assert!(scan(&mut hid, HidState::default()).is_empty());
@@ -165,18 +197,39 @@ mod tests {
     fn buttons_report_changes_by_position() {
         let mut hid = Hid::default();
         scan(&mut hid, HidState::default());
-        let held = HidState { held: keys::A | keys::DUP, ..Default::default() };
+        let held = HidState {
+            held: keys::A | keys::DUP,
+            ..Default::default()
+        };
         assert_eq!(
             scan(&mut hid, held),
             [
-                Event::GamepadButton { device: PAD, button: GamepadButton::East, pressed: true },
-                Event::GamepadButton { device: PAD, button: GamepadButton::DpadUp, pressed: true },
+                Event::GamepadButton {
+                    device: PAD,
+                    button: GamepadButton::East,
+                    pressed: true
+                },
+                Event::GamepadButton {
+                    device: PAD,
+                    button: GamepadButton::DpadUp,
+                    pressed: true
+                },
             ]
         );
         assert!(scan(&mut hid, held).is_empty());
         assert_eq!(
-            scan(&mut hid, HidState { held: keys::DUP, ..Default::default() }),
-            [Event::GamepadButton { device: PAD, button: GamepadButton::East, pressed: false }]
+            scan(
+                &mut hid,
+                HidState {
+                    held: keys::DUP,
+                    ..Default::default()
+                }
+            ),
+            [Event::GamepadButton {
+                device: PAD,
+                button: GamepadButton::East,
+                pressed: false
+            }]
         );
     }
 
@@ -184,14 +237,34 @@ mod tests {
     fn sticks_and_triggers_are_axes() {
         let mut hid = Hid::default();
         scan(&mut hid, HidState::default());
-        let state = HidState { held: keys::ZR | keys::CSTICK_LEFT, circle: (78, -200), ..Default::default() };
+        let state = HidState {
+            held: keys::ZR | keys::CSTICK_LEFT,
+            circle: (78, -200),
+            ..Default::default()
+        };
         assert_eq!(
             scan(&mut hid, state),
             [
-                Event::GamepadAxis { device: PAD, axis: GamepadAxis::LeftX, value: 0.5 },
-                Event::GamepadAxis { device: PAD, axis: GamepadAxis::LeftY, value: -1.0 },
-                Event::GamepadAxis { device: PAD, axis: GamepadAxis::RightX, value: -1.0 },
-                Event::GamepadAxis { device: PAD, axis: GamepadAxis::RightTrigger, value: 1.0 },
+                Event::GamepadAxis {
+                    device: PAD,
+                    axis: GamepadAxis::LeftX,
+                    value: 0.5
+                },
+                Event::GamepadAxis {
+                    device: PAD,
+                    axis: GamepadAxis::LeftY,
+                    value: -1.0
+                },
+                Event::GamepadAxis {
+                    device: PAD,
+                    axis: GamepadAxis::RightX,
+                    value: -1.0
+                },
+                Event::GamepadAxis {
+                    device: PAD,
+                    axis: GamepadAxis::RightTrigger,
+                    value: 1.0
+                },
             ]
         );
     }
@@ -200,21 +273,58 @@ mod tests {
     fn the_touch_screen_is_one_finger_under_the_top_screen() {
         let mut hid = Hid::default();
         scan(&mut hid, HidState::default());
-        assert_eq!(pointer_only(scan(&mut hid, touch(10, 20))), [Event::Touch { id: TOUCH_ID, phase: TouchPhase::Started, position: Vec2::new(50.0, 20.0) }]);
+        assert_eq!(
+            pointer_only(scan(&mut hid, touch(10, 20))),
+            [Event::Touch {
+                id: TOUCH_ID,
+                phase: TouchPhase::Started,
+                position: Vec2::new(50.0, 20.0)
+            }]
+        );
         assert!(scan(&mut hid, touch(10, 20)).is_empty());
-        assert_eq!(pointer_only(scan(&mut hid, touch(11, 20))), [Event::Touch { id: TOUCH_ID, phase: TouchPhase::Moved, position: Vec2::new(51.0, 20.0) }]);
-        assert_eq!(pointer_only(scan(&mut hid, HidState::default())), [Event::Touch { id: TOUCH_ID, phase: TouchPhase::Ended, position: Vec2::new(51.0, 20.0) }]);
+        assert_eq!(
+            pointer_only(scan(&mut hid, touch(11, 20))),
+            [Event::Touch {
+                id: TOUCH_ID,
+                phase: TouchPhase::Moved,
+                position: Vec2::new(51.0, 20.0)
+            }]
+        );
+        assert_eq!(
+            pointer_only(scan(&mut hid, HidState::default())),
+            [Event::Touch {
+                id: TOUCH_ID,
+                phase: TouchPhase::Ended,
+                position: Vec2::new(51.0, 20.0)
+            }]
+        );
     }
 
     #[test]
     fn the_touch_screen_is_the_pads_touchpad() {
         let mut hid = Hid::default();
         scan_with(&mut hid, HidState::default(), false);
-        let pad = |down, x: f32, y: f32| Event::GamepadTouch { device: PAD, finger: 0, down, x: x / 320.0, y: y / 240.0, pressure: if down { 1.0 } else { 0.0 } };
-        assert_eq!(scan_with(&mut hid, touch(0, 239), false), [pad(true, 0.5, 239.5)]);
+        let pad = |down, x: f32, y: f32| Event::GamepadTouch {
+            device: PAD,
+            finger: 0,
+            down,
+            x: x / 320.0,
+            y: y / 240.0,
+            pressure: if down { 1.0 } else { 0.0 },
+        };
+        assert_eq!(
+            scan_with(&mut hid, touch(0, 239), false),
+            [pad(true, 0.5, 239.5)]
+        );
         assert!(scan_with(&mut hid, touch(0, 239), false).is_empty());
-        assert_eq!(scan_with(&mut hid, touch(319, 0), false), [pad(true, 319.5, 0.5)]);
-        assert_eq!(scan_with(&mut hid, HidState::default(), false), [pad(false, 319.5, 0.5)]);
+        assert_eq!(
+            scan_with(&mut hid, touch(319, 0), false),
+            [pad(true, 319.5, 0.5)]
+        );
+        assert_eq!(
+            scan_with(&mut hid, HidState::default(), false),
+            [pad(false, 319.5, 0.5)]
+        );
     }
 
     #[test]
@@ -223,9 +333,26 @@ mod tests {
         scan(&mut hid, HidState::default());
         scan(&mut hid, touch(10, 20));
         assert!(pointer_only(scan_with(&mut hid, touch(10, 20), false)).is_empty());
-        assert_eq!(pointer_only(scan_with(&mut hid, touch(12, 20), false)), [Event::Touch { id: TOUCH_ID, phase: TouchPhase::Moved, position: Vec2::new(52.0, 20.0) }]);
-        assert_eq!(pointer_only(scan_with(&mut hid, HidState::default(), false)), [Event::Touch { id: TOUCH_ID, phase: TouchPhase::Ended, position: Vec2::new(52.0, 20.0) }]);
-        assert!(pointer_only(scan_with(&mut hid, touch(10, 20), false)).is_empty(), "the next touch reads the second screen");
+        assert_eq!(
+            pointer_only(scan_with(&mut hid, touch(12, 20), false)),
+            [Event::Touch {
+                id: TOUCH_ID,
+                phase: TouchPhase::Moved,
+                position: Vec2::new(52.0, 20.0)
+            }]
+        );
+        assert_eq!(
+            pointer_only(scan_with(&mut hid, HidState::default(), false)),
+            [Event::Touch {
+                id: TOUCH_ID,
+                phase: TouchPhase::Ended,
+                position: Vec2::new(52.0, 20.0)
+            }]
+        );
+        assert!(
+            pointer_only(scan_with(&mut hid, touch(10, 20), false)).is_empty(),
+            "the next touch reads the second screen"
+        );
     }
 
     #[test]
@@ -235,6 +362,13 @@ mod tests {
         scan_with(&mut hid, touch(10, 20), false);
         assert!(pointer_only(scan(&mut hid, touch(12, 20))).is_empty());
         assert!(pointer_only(scan(&mut hid, HidState::default())).is_empty());
-        assert_eq!(pointer_only(scan(&mut hid, touch(10, 20))), [Event::Touch { id: TOUCH_ID, phase: TouchPhase::Started, position: Vec2::new(50.0, 20.0) }]);
+        assert_eq!(
+            pointer_only(scan(&mut hid, touch(10, 20))),
+            [Event::Touch {
+                id: TOUCH_ID,
+                phase: TouchPhase::Started,
+                position: Vec2::new(50.0, 20.0)
+            }]
+        );
     }
 }

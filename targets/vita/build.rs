@@ -1,3 +1,5 @@
+// Without the skip, rustfmt would rewrite this file inside the engine submodule.
+#[rustfmt::skip]
 #[path = "../../engine/crates/ember-script/linkargs.rs"]
 mod linkargs;
 
@@ -29,7 +31,13 @@ fn main() {
             .archiver(bin.join("arm-vita-eabi-ar"))
             .ranlib(bin.join("arm-vita-eabi-ranlib"))
             .file(file)
-            .flags(["-mcpu=cortex-a9", "-mfpu=neon", "-mfloat-abi=hard", "-mthumb", "-O2"])
+            .flags([
+                "-mcpu=cortex-a9",
+                "-mfpu=neon",
+                "-mfloat-abi=hard",
+                "-mthumb",
+                "-O2",
+            ])
             .pic(false)
             .warnings(true);
         build
@@ -39,14 +47,30 @@ fn main() {
         shim.define("EMBERVITA_DUMP", None);
     }
     if std::env::var_os("CARGO_FEATURE_RENDER3D").is_some() {
-        shim.file("shim/render3d.c").define("EMBERVITA_RENDER3D", None);
+        shim.file("shim/render3d.c")
+            .define("EMBERVITA_RENDER3D", None);
     }
     shim.compile("embervita");
-    build("shim/std.c").cargo_metadata(false).compile("embervita_std");
-    println!("cargo::rustc-link-search=native={}", std::env::var("OUT_DIR").unwrap());
+    build("shim/std.c")
+        .cargo_metadata(false)
+        .compile("embervita_std");
+    println!(
+        "cargo::rustc-link-search=native={}",
+        std::env::var("OUT_DIR").unwrap()
+    );
     println!("cargo::rustc-link-lib=static:+whole-archive=embervita_std");
     println!("cargo::rustc-link-lib=static:+whole-archive,-bundle=pthread");
-    let stubs = ["SceGxm", "SceDisplay", "SceCtrl", "SceTouch", "SceAudio", "SceAppMgr", "SceSysmem", "SceKernelThreadMgr", "SceLibKernel"];
+    let stubs = [
+        "SceGxm",
+        "SceDisplay",
+        "SceCtrl",
+        "SceTouch",
+        "SceAudio",
+        "SceAppMgr",
+        "SceSysmem",
+        "SceKernelThreadMgr",
+        "SceLibKernel",
+    ];
     for stub in stubs {
         println!("cargo::rustc-link-arg-bins=-l{stub}_stub");
     }
@@ -65,7 +89,10 @@ fn main() {
     };
     println!("cargo::rerun-if-changed={}", script.library.display());
     println!("cargo::rerun-if-changed={}", script.linkargs.display());
-    print!("{}", linkargs::directives(&script.items, false, Some("rustc-link-arg-bins")));
+    print!(
+        "{}",
+        linkargs::directives(&script.items, false, Some("rustc-link-arg-bins"))
+    );
     for flag in linkargs::engine_flags(&target) {
         println!("cargo::rustc-link-arg-bins={flag}");
     }

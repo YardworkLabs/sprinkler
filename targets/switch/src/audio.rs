@@ -22,19 +22,28 @@ mod audout {
             // SAFETY: plain audout calls that fill the two numbers.
             let result = unsafe { sys::esw_audio_open(&mut sample_rate, &mut channels) };
             if result == 0 && channels == CHANNELS as u32 && sample_rate != 0 {
-                return Ok(Audout { sample_rate, pcm: vec![0; FRAMES * CHANNELS], late: 0 });
+                return Ok(Audout {
+                    sample_rate,
+                    pcm: vec![0; FRAMES * CHANNELS],
+                    late: 0,
+                });
             }
             if result == 0 {
                 // SAFETY: opened above, used by no one.
                 unsafe { sys::esw_audio_close() };
             }
-            Err(format!("no audout ({result:#x}, {channels} channels at {sample_rate} Hz)"))
+            Err(format!(
+                "no audout ({result:#x}, {channels} channels at {sample_rate} Hz)"
+            ))
         }
     }
 
     impl Sink for Audout {
         fn describe(&self) -> String {
-            format!("audout at {} Hz, {FRAMES} frames a buffer", self.sample_rate)
+            format!(
+                "audout at {} Hz, {FRAMES} frames a buffer",
+                self.sample_rate
+            )
         }
 
         fn buffer(&mut self) -> Option<&mut [i16]> {
@@ -45,7 +54,8 @@ mod audout {
             self.late += u32::from(late);
             // SAFETY: `pcm` holds FRAMES stereo frames; the shim copies them before it returns, and
             // blocks until audout gives a buffer back.
-            let result = unsafe { sys::esw_audio_output(self.pcm.as_ptr(), (self.pcm.len() * 2) as u32) };
+            let result =
+                unsafe { sys::esw_audio_output(self.pcm.as_ptr(), (self.pcm.len() * 2) as u32) };
             if result != 0 {
                 log::error!("audio: audout failed ({result:#x}), so the game is silent from here");
             }

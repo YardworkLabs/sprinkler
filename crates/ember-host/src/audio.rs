@@ -59,7 +59,12 @@ impl Mixer {
     }
 
     pub fn from_fn(sample_rate: u32, render: impl FnMut(&mut [f32]) + Send + 'static) -> Mixer {
-        Mixer { render: Box::new(render), sample_rate, mix: Vec::new(), stats: MixStats::default() }
+        Mixer {
+            render: Box::new(render),
+            sample_rate,
+            mix: Vec::new(),
+            stats: MixStats::default(),
+        }
     }
 
     pub fn sample_rate(&self) -> u32 {
@@ -93,7 +98,9 @@ pub struct Playing {
 
 impl Playing {
     pub fn new(guard: impl Any) -> Playing {
-        Playing { _guard: Box::new(guard) }
+        Playing {
+            _guard: Box::new(guard),
+        }
     }
 }
 
@@ -123,9 +130,15 @@ pub fn feed<S: Sink>(sink: S, mixer: Mixer) -> Result<Playing, String> {
     if let Some(size) = sink.stack_size() {
         thread = thread.stack_size(size);
     }
-    let thread = thread.spawn(move || run_feed(sink, mixer, &flag)).map_err(|e| format!("the audio thread did not start ({e})"))?;
+    let thread = thread
+        .spawn(move || run_feed(sink, mixer, &flag))
+        .map_err(|e| format!("the audio thread did not start ({e})"))?;
     log::info!("audio: {described}");
-    Ok(Playing::new(Feed { stop, thread: Some(thread), wake: S::wake }))
+    Ok(Playing::new(Feed {
+        stop,
+        thread: Some(thread),
+        wake: S::wake,
+    }))
 }
 
 fn run_feed(mut sink: impl Sink, mut mixer: Mixer, stop: &AtomicBool) -> String {
@@ -177,8 +190,16 @@ pub struct Ring {
 impl Ring {
     pub fn new(frames: usize) -> Ring {
         let samples = frames * CHANNELS;
-        assert!(samples > 0 && samples.is_multiple_of(Line::SAMPLES), "{frames} frames do not fill whole 64-byte lines");
-        Ring { lines: vec![Line([0; Line::SAMPLES]); samples / Line::SAMPLES * RING_BUFFERS].into_boxed_slice(), samples, filled: 0 }
+        assert!(
+            samples > 0 && samples.is_multiple_of(Line::SAMPLES),
+            "{frames} frames do not fill whole 64-byte lines"
+        );
+        Ring {
+            lines: vec![Line([0; Line::SAMPLES]); samples / Line::SAMPLES * RING_BUFFERS]
+                .into_boxed_slice(),
+            samples,
+            filled: 0,
+        }
     }
 
     pub fn next_buffer(&mut self) -> &mut [i16] {

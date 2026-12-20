@@ -12,7 +12,10 @@ pub const DEFAULT_MEMORY_MIB: u32 = 64;
 pub const DEFAULT_HEAP_MIB: u32 = 16;
 pub const DEFAULT_LINEAR_MIB: u32 = 8;
 
-pub const CIA_REQUIREMENTS: &[Requirement] = &[Requirement::Tools { dirs: &[(TOOLS_ENV, None, ""), DEVKITPRO_TOOLS], tools: &["makerom", "bannertool"] }];
+pub const CIA_REQUIREMENTS: &[Requirement] = &[Requirement::Tools {
+    dirs: &[(TOOLS_ENV, None, ""), DEVKITPRO_TOOLS],
+    tools: &["makerom", "bannertool"],
+}];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Options {
@@ -27,21 +30,39 @@ impl Options {
     pub fn from_env(env: &dyn Environment) -> Result<Options, String> {
         let cia = parse_switch(env, CIA_ENV)?;
         let replay = parse_switch(env, REPLAY_ENV)?;
-        let memory_mib = env.var(MEMORY_ENV).map(|text| parse_memory(&text)).transpose()?;
-        let heap_mib = env.var(HEAP_ENV).map(|text| parse_mib(HEAP_ENV, &text)).transpose()?;
-        let linear_mib = env.var(LINEAR_ENV).map(|text| parse_mib(LINEAR_ENV, &text)).transpose()?;
-        let options = Options { cia, replay, memory_mib, heap_mib, linear_mib };
+        let memory_mib = env
+            .var(MEMORY_ENV)
+            .map(|text| parse_memory(&text))
+            .transpose()?;
+        let heap_mib = env
+            .var(HEAP_ENV)
+            .map(|text| parse_mib(HEAP_ENV, &text))
+            .transpose()?;
+        let linear_mib = env
+            .var(LINEAR_ENV)
+            .map(|text| parse_mib(LINEAR_ENV, &text))
+            .transpose()?;
+        let options = Options {
+            cia,
+            replay,
+            memory_mib,
+            heap_mib,
+            linear_mib,
+        };
         options.check_fit()?;
         Ok(options)
     }
 
     fn check_fit(&self) -> Result<(), String> {
         let memory = self.memory_mib.unwrap_or(DEFAULT_MEMORY_MIB);
-        let heaps = self.heap_mib.unwrap_or(DEFAULT_HEAP_MIB) + self.linear_mib.unwrap_or(DEFAULT_LINEAR_MIB);
+        let heaps = self.heap_mib.unwrap_or(DEFAULT_HEAP_MIB)
+            + self.linear_mib.unwrap_or(DEFAULT_LINEAR_MIB);
         if heaps < memory {
             Ok(())
         } else {
-            Err(format!("{HEAP_ENV} and {LINEAR_ENV} take {heaps} MiB, which leaves nothing of the {memory}MB memory mode for the code and the GC"))
+            Err(format!(
+                "{HEAP_ENV} and {LINEAR_ENV} take {heaps} MiB, which leaves nothing of the {memory}MB memory mode for the code and the GC"
+            ))
         }
     }
 
@@ -78,10 +99,13 @@ fn parse_switch(env: &dyn Environment, name: &str) -> Result<bool, String> {
 }
 
 fn parse_memory(text: &str) -> Result<u32, String> {
-    text.strip_suffix("MB").and_then(|m| m.parse::<u32>().ok()).filter(|m| MEMORY_MODES_MIB.contains(m)).ok_or_else(|| {
-        let modes: Vec<String> = MEMORY_MODES_MIB.iter().map(|m| format!("{m}MB")).collect();
-        format!("{MEMORY_ENV} is one of {}, not {text:?}", modes.join(", "))
-    })
+    text.strip_suffix("MB")
+        .and_then(|m| m.parse::<u32>().ok())
+        .filter(|m| MEMORY_MODES_MIB.contains(m))
+        .ok_or_else(|| {
+            let modes: Vec<String> = MEMORY_MODES_MIB.iter().map(|m| format!("{m}MB")).collect();
+            format!("{MEMORY_ENV} is one of {}, not {text:?}", modes.join(", "))
+        })
 }
 
 fn parse_mib(name: &str, text: &str) -> Result<u32, String> {
@@ -89,5 +113,10 @@ fn parse_mib(name: &str, text: &str) -> Result<u32, String> {
     text.parse::<u32>()
         .ok()
         .filter(|m| (1..largest).contains(m))
-        .ok_or_else(|| format!("{name} is a whole number of MiB from 1 to {}, not {text:?}", largest - 1))
+        .ok_or_else(|| {
+            format!(
+                "{name} is a whole number of MiB from 1 to {}, not {text:?}",
+                largest - 1
+            )
+        })
 }

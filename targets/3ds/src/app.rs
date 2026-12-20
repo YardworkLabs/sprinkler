@@ -77,7 +77,10 @@ impl Host for Horizon {
 
     fn assets(&mut self) -> GameResult<Assets> {
         #[cfg(feature = "seek-lz4")]
-        let assets = Assets::BlockDir(crate::ASSET_ROOT.into(), ember_asset::BlockFiles::new(ember_3ds_texture::BLOCK_FILE_EXTENSIONS));
+        let assets = Assets::BlockDir(
+            crate::ASSET_ROOT.into(),
+            ember_asset::BlockFiles::new(ember_3ds_texture::BLOCK_FILE_EXTENSIONS),
+        );
         #[cfg(not(feature = "seek-lz4"))]
         let assets = Assets::Dir(crate::ASSET_ROOT.into());
         Ok(assets)
@@ -98,7 +101,10 @@ impl Host for Horizon {
     }
 
     fn audio_config(&self) -> AudioConfig {
-        AudioConfig { stream_threshold: STREAM_THRESHOLD, ..AudioConfig::default() }
+        AudioConfig {
+            stream_threshold: STREAM_THRESHOLD,
+            ..AudioConfig::default()
+        }
     }
 
     fn sample_rate(&self) -> u32 {
@@ -118,7 +124,11 @@ impl Host for Horizon {
         let mut raw = sys::Input::default();
         // SAFETY: a plain libctru call on the main thread; `raw` outlives the call.
         unsafe { sys::e3ds_input(&mut raw) };
-        let state = HidState { held: raw.held, circle: (raw.circle_x, raw.circle_y), touch: (raw.touch_x, raw.touch_y) };
+        let state = HidState {
+            held: raw.held,
+            circle: (raw.circle_x, raw.circle_y),
+            touch: (raw.touch_x, raw.touch_y),
+        };
         #[cfg(feature = "replay")]
         let state = self.replay.apply(state);
         self.hid.events(state, !self.renderer.second_used, push);
@@ -128,7 +138,10 @@ impl Host for Horizon {
         let started = Instant::now();
         self.renderer.render(engine);
         if frame.index > 0 {
-            self.draws.add(started.elapsed().saturating_sub(self.renderer.frame_wait), self.renderer.second_time);
+            self.draws.add(
+                started.elapsed().saturating_sub(self.renderer.frame_wait),
+                self.renderer.second_time,
+            );
         }
         if (frame.index + 1).is_multiple_of(TIMING_EVERY) {
             self.draws.flush();
@@ -169,7 +182,11 @@ pub fn run() -> i32 {
     unsafe { sys::e3ds_log_init() };
     ember_host::init_logging(sys::debug, |text| {
         let thread = std::thread::current();
-        log::error!("{text} (thread {}, {:?})", thread.name().unwrap_or("unnamed"), thread.id());
+        log::error!(
+            "{text} (thread {}, {:?})",
+            thread.name().unwrap_or("unnamed"),
+            thread.id()
+        );
     });
     log::info!("ember-3ds {} starting", env!("CARGO_PKG_VERSION"));
     // SAFETY: called once, before any other shim call.
@@ -198,7 +215,9 @@ pub fn run() -> i32 {
                 replay: Replay::load(),
                 draws: DrawTimes::default(),
             };
-            let exit = ember_host::run(&mut horizon, || Ok(ScriptModule::load_linked(ember_script::linked_exports())?));
+            let exit = ember_host::run(&mut horizon, || {
+                Ok(ScriptModule::load_linked(ember_script::linked_exports())?)
+            });
             horizon.draws.flush();
             exit.code()
         }

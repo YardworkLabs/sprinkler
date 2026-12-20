@@ -8,7 +8,14 @@ impl Memory {
     #[allow(clippy::missing_safety_doc)]
     pub unsafe fn new(end: *mut u8, size: u64) -> Self {
         let addressable = (isize::MAX as u64).min(1 << 32);
-        Memory { end, size: if end.is_null() { 0 } else { size.min(addressable) } }
+        Memory {
+            end,
+            size: if end.is_null() {
+                0
+            } else {
+                size.min(addressable)
+            },
+        }
     }
 
     pub fn size(self) -> u64 {
@@ -16,7 +23,9 @@ impl Memory {
     }
 
     pub fn contains(self, addr: u32, len: u64) -> bool {
-        u64::from(addr).checked_add(len).is_some_and(|end| end <= self.size)
+        u64::from(addr)
+            .checked_add(len)
+            .is_some_and(|end| end <= self.size)
     }
 
     unsafe fn native(self, addr: u32, len: usize) -> *mut u8 {
@@ -55,7 +64,9 @@ impl Memory {
     pub fn set_bytes(self, addr: u32, bytes: &[u8]) {
         if !bytes.is_empty() && self.contains(addr, bytes.len() as u64) {
             // SAFETY: in the memory (checked above); `bytes` is a Rust slice, so it does not overlap it mutably.
-            let native = unsafe { std::slice::from_raw_parts_mut(self.native(addr, bytes.len()), bytes.len()) };
+            let native = unsafe {
+                std::slice::from_raw_parts_mut(self.native(addr, bytes.len()), bytes.len())
+            };
             for (to, from) in native.iter_mut().rev().zip(bytes) {
                 *to = *from;
             }
@@ -68,10 +79,20 @@ impl Memory {
             return None;
         }
         let units = (0..len).map(|i| self.get::<u16>(addr + 2 * i));
-        Some(char::decode_utf16(units).map(|c| c.unwrap_or(char::REPLACEMENT_CHARACTER)).collect())
+        Some(
+            char::decode_utf16(units)
+                .map(|c| c.unwrap_or(char::REPLACEMENT_CHARACTER))
+                .collect(),
+        )
     }
 
-    pub fn span<T>(self, addr: u32, count: i32, size: u32, read: impl Fn(u32) -> T) -> Option<Vec<T>> {
+    pub fn span<T>(
+        self,
+        addr: u32,
+        count: i32,
+        size: u32,
+        read: impl Fn(u32) -> T,
+    ) -> Option<Vec<T>> {
         let count = u32::try_from(count).ok()?;
         if !self.contains(addr, u64::from(count) * u64::from(size)) {
             return None;
@@ -81,7 +102,8 @@ impl Memory {
 
     pub fn out_span<T: Clone>(self, addr: u32, count: i32, size: u32, zero: T) -> Option<Vec<T>> {
         let count = u32::try_from(count).ok()?;
-        self.contains(addr, u64::from(count) * u64::from(size)).then(|| vec![zero; count as usize])
+        self.contains(addr, u64::from(count) * u64::from(size))
+            .then(|| vec![zero; count as usize])
     }
 }
 
@@ -143,7 +165,9 @@ mod tests {
     }
 
     fn sample() -> Vec<u8> {
-        (0..64u8).map(|i| i.wrapping_mul(37).wrapping_add(11)).collect()
+        (0..64u8)
+            .map(|i| i.wrapping_mul(37).wrapping_add(11))
+            .collect()
     }
 
     #[test]
@@ -159,11 +183,23 @@ mod tests {
         for at in [0usize, 1, 3, 7, 13, 56] {
             let a = at as u32;
             assert_eq!(mem.get::<u8>(a), wasm[at]);
-            assert_eq!(mem.get::<u16>(a), u16::from_le_bytes(le(at, 2)[..2].try_into().unwrap()));
-            assert_eq!(mem.get::<u32>(a), u32::from_le_bytes(le(at, 4)[..4].try_into().unwrap()));
-            assert_eq!(mem.get::<i32>(a), i32::from_le_bytes(le(at, 4)[..4].try_into().unwrap()));
+            assert_eq!(
+                mem.get::<u16>(a),
+                u16::from_le_bytes(le(at, 2)[..2].try_into().unwrap())
+            );
+            assert_eq!(
+                mem.get::<u32>(a),
+                u32::from_le_bytes(le(at, 4)[..4].try_into().unwrap())
+            );
+            assert_eq!(
+                mem.get::<i32>(a),
+                i32::from_le_bytes(le(at, 4)[..4].try_into().unwrap())
+            );
             assert_eq!(mem.get::<u64>(a), u64::from_le_bytes(le(at, 8)));
-            assert_eq!(mem.get::<f32>(a).to_bits(), u32::from_le_bytes(le(at, 4)[..4].try_into().unwrap()));
+            assert_eq!(
+                mem.get::<f32>(a).to_bits(),
+                u32::from_le_bytes(le(at, 4)[..4].try_into().unwrap())
+            );
             assert_eq!(mem.get::<f64>(a).to_bits(), u64::from_le_bytes(le(at, 8)));
         }
     }
@@ -201,19 +237,28 @@ mod tests {
 
     #[test]
     fn strings_decode_utf16_with_replacements() {
-        let text: Vec<u16> = "a\u{e9}\u{1F600}".encode_utf16().chain([0xD800, u16::from(b'z')]).collect();
+        let text: Vec<u16> = "a\u{e9}\u{1F600}"
+            .encode_utf16()
+            .chain([0xD800, u16::from(b'z')])
+            .collect();
         let mut wasm = vec![0u8; 3];
         wasm.extend(text.iter().flat_map(|u| u.to_le_bytes()));
         let mut buf = Reversed::new(&wasm);
         let mem = buf.memory();
-        assert_eq!(mem.utf16(3, text.len() as i32).unwrap(), "a\u{e9}\u{1F600}\u{FFFD}z");
+        assert_eq!(
+            mem.utf16(3, text.len() as i32).unwrap(),
+            "a\u{e9}\u{1F600}\u{FFFD}z"
+        );
         assert_eq!(mem.utf16(3, 0).unwrap(), "");
     }
 
     #[test]
     fn struct_spans_read_and_write_each_leaf_at_its_offset() {
         let mut wasm = vec![0u8; 3 + 48];
-        for (i, (x, id, flag)) in [(1.25f32, 7u64, 1u8), (-3.0, 1 << 40, 0)].into_iter().enumerate() {
+        for (i, (x, id, flag)) in [(1.25f32, 7u64, 1u8), (-3.0, 1 << 40, 0)]
+            .into_iter()
+            .enumerate()
+        {
             let at = 3 + 24 * i;
             wasm[at..at + 4].copy_from_slice(&x.to_le_bytes());
             wasm[at + 8..at + 16].copy_from_slice(&id.to_le_bytes());
@@ -221,7 +266,15 @@ mod tests {
         }
         let mut buf = Reversed::new(&wasm);
         let mem = buf.memory();
-        let read = mem.span(3, 2, 24, |at| (mem.get::<f32>(at), mem.get::<u64>(at + 8), mem.get::<u8>(at + 16))).unwrap();
+        let read = mem
+            .span(3, 2, 24, |at| {
+                (
+                    mem.get::<f32>(at),
+                    mem.get::<u64>(at + 8),
+                    mem.get::<u8>(at + 16),
+                )
+            })
+            .unwrap();
         assert_eq!(read, [(1.25, 7, 1), (-3.0, 1 << 40, 0)]);
 
         let out = mem.out_span(3, 2, 24, (0f32, 0u64, 0u8)).unwrap();

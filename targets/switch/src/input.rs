@@ -46,11 +46,24 @@ const BUTTONS: [(u32, GamepadButton); 18] = [
     (buttons::RIGHT_SR, GamepadButton::Paddle4),
 ];
 
-const AXES: [GamepadAxis; 6] =
-    [GamepadAxis::LeftX, GamepadAxis::LeftY, GamepadAxis::RightX, GamepadAxis::RightY, GamepadAxis::LeftTrigger, GamepadAxis::RightTrigger];
+const AXES: [GamepadAxis; 6] = [
+    GamepadAxis::LeftX,
+    GamepadAxis::LeftY,
+    GamepadAxis::RightX,
+    GamepadAxis::RightY,
+    GamepadAxis::LeftTrigger,
+    GamepadAxis::RightTrigger,
+];
 
 const fn layout(name: &'static str) -> Layout {
-    Layout { name, vendor_id: NINTENDO_VENDOR_ID, product_id: 0, capabilities: 0, buttons: &BUTTONS, axes: &AXES }
+    Layout {
+        name,
+        vendor_id: NINTENDO_VENDOR_ID,
+        product_id: 0,
+        capabilities: 0,
+        buttons: &BUTTONS,
+        axes: &AXES,
+    }
 }
 
 static PRO: Layout = layout("Switch Pro Controller");
@@ -93,7 +106,18 @@ impl Pad {
         let stick = |v: i32| (v as f32 / STICK_MAX).clamp(-1.0, 1.0);
         let trigger = |bit: u32| if held & bit != 0 { 1.0 } else { 0.0 };
         let [lx, ly, rx, ry] = self.sticks;
-        Reading::new(layout, held, &[stick(lx), stick(ly), stick(rx), stick(ry), trigger(buttons::ZL), trigger(buttons::ZR)])
+        Reading::new(
+            layout,
+            held,
+            &[
+                stick(lx),
+                stick(ly),
+                stick(rx),
+                stick(ry),
+                trigger(buttons::ZL),
+                trigger(buttons::ZR),
+            ],
+        )
     }
 }
 
@@ -112,11 +136,22 @@ pub struct Controls {
 }
 
 impl Controls {
-    pub fn events(&mut self, pads: &[Pad; PLAYERS], fingers: &[Finger], window_width: u32, mut push: impl FnMut(Event)) {
+    pub fn events(
+        &mut self,
+        pads: &[Pad; PLAYERS],
+        fingers: &[Finger],
+        window_width: u32,
+        mut push: impl FnMut(Event),
+    ) {
         self.pads.events(&pads.map(|pad| pad.reading()), &mut push);
         let scale = window_width as f32 / TOUCH_WIDTH;
         self.down.clear();
-        self.down.extend(fingers.iter().map(|f| (u64::from(f.id), Vec2::new(f.x as f32 * scale, f.y as f32 * scale))));
+        self.down.extend(fingers.iter().map(|f| {
+            (
+                u64::from(f.id),
+                Vec2::new(f.x as f32 * scale, f.y as f32 * scale),
+            )
+        }));
         self.fingers.events(&self.down, push);
     }
 }
@@ -136,7 +171,10 @@ mod tests {
     }
 
     fn connected() -> Pad {
-        Pad { style: STYLE_FULL_KEY, ..Pad::default() }
+        Pad {
+            style: STYLE_FULL_KEY,
+            ..Pad::default()
+        }
     }
 
     fn scan(controls: &mut Controls, pads: &[Pad; PLAYERS], fingers: &[Finger]) -> Vec<Event> {
@@ -161,50 +199,132 @@ mod tests {
     fn each_player_is_its_own_device_and_disconnects() {
         let mut controls = Controls::default();
         let mut all = pads(connected());
-        all[1] = Pad { style: STYLE_JOY_DUAL, buttons: u64::from(buttons::A), ..Pad::default() };
+        all[1] = Pad {
+            style: STYLE_JOY_DUAL,
+            buttons: u64::from(buttons::A),
+            ..Pad::default()
+        };
         let events = scan(&mut controls, &all, &[]);
-        assert!(matches!(&events[0], Event::GamepadConnected { device: 0, .. }));
-        assert!(matches!(&events[1], Event::GamepadConnected { device: 1, name, .. } if name == "Joy-Con Pair"));
-        assert_eq!(events[2], Event::GamepadButton { device: 1, button: GamepadButton::East, pressed: true });
+        assert!(matches!(
+            &events[0],
+            Event::GamepadConnected { device: 0, .. }
+        ));
+        assert!(
+            matches!(&events[1], Event::GamepadConnected { device: 1, name, .. } if name == "Joy-Con Pair")
+        );
+        assert_eq!(
+            events[2],
+            Event::GamepadButton {
+                device: 1,
+                button: GamepadButton::East,
+                pressed: true
+            }
+        );
         assert_eq!(events.len(), 3);
         all[1] = Pad::default();
-        assert_eq!(scan(&mut controls, &all, &[]), [Event::GamepadDisconnected { device: 1 }]);
-        all[1] = Pad { style: STYLE_JOY_DUAL, ..Pad::default() };
+        assert_eq!(
+            scan(&mut controls, &all, &[]),
+            [Event::GamepadDisconnected { device: 1 }]
+        );
+        all[1] = Pad {
+            style: STYLE_JOY_DUAL,
+            ..Pad::default()
+        };
         let again = scan(&mut controls, &all, &[]);
-        assert!(matches!(&again[..], [Event::GamepadConnected { device: 1, .. }]), "{again:?}");
+        assert!(
+            matches!(&again[..], [Event::GamepadConnected { device: 1, .. }]),
+            "{again:?}"
+        );
         all[7] = connected();
-        assert!(matches!(&scan(&mut controls, &all, &[])[..], [Event::GamepadConnected { device: 7, .. }]));
+        assert!(matches!(
+            &scan(&mut controls, &all, &[])[..],
+            [Event::GamepadConnected { device: 7, .. }]
+        ));
     }
 
     #[test]
     fn a_style_change_reconnects_the_device() {
         let mut controls = Controls::default();
-        scan(&mut controls, &pads(Pad { style: STYLE_HANDHELD, ..Pad::default() }), &[]);
+        scan(
+            &mut controls,
+            &pads(Pad {
+                style: STYLE_HANDHELD,
+                ..Pad::default()
+            }),
+            &[],
+        );
         let events = scan(&mut controls, &pads(connected()), &[]);
-        assert!(matches!(&events[..], [Event::GamepadDisconnected { device: 0 }, Event::GamepadConnected { device: 0, .. }]), "{events:?}");
+        assert!(
+            matches!(
+                &events[..],
+                [
+                    Event::GamepadDisconnected { device: 0 },
+                    Event::GamepadConnected { device: 0, .. }
+                ]
+            ),
+            "{events:?}"
+        );
     }
 
     #[test]
     fn face_buttons_map_by_position_and_triggers_are_axes() {
         let mut controls = Controls::default();
         scan(&mut controls, &pads(connected()), &[]);
-        let held = Pad { buttons: u64::from(buttons::B | buttons::A | buttons::ZR | buttons::PLUS), ..connected() };
+        let held = Pad {
+            buttons: u64::from(buttons::B | buttons::A | buttons::ZR | buttons::PLUS),
+            ..connected()
+        };
         assert_eq!(
             scan(&mut controls, &pads(held), &[]),
             [
-                Event::GamepadButton { device: PAD, button: GamepadButton::South, pressed: true },
-                Event::GamepadButton { device: PAD, button: GamepadButton::East, pressed: true },
-                Event::GamepadButton { device: PAD, button: GamepadButton::Start, pressed: true },
-                Event::GamepadAxis { device: PAD, axis: GamepadAxis::RightTrigger, value: 1.0 },
+                Event::GamepadButton {
+                    device: PAD,
+                    button: GamepadButton::South,
+                    pressed: true
+                },
+                Event::GamepadButton {
+                    device: PAD,
+                    button: GamepadButton::East,
+                    pressed: true
+                },
+                Event::GamepadButton {
+                    device: PAD,
+                    button: GamepadButton::Start,
+                    pressed: true
+                },
+                Event::GamepadAxis {
+                    device: PAD,
+                    axis: GamepadAxis::RightTrigger,
+                    value: 1.0
+                },
             ]
         );
         assert!(scan(&mut controls, &pads(held), &[]).is_empty());
         assert_eq!(
-            scan(&mut controls, &pads(Pad { buttons: u64::from(buttons::A), ..connected() }), &[]),
+            scan(
+                &mut controls,
+                &pads(Pad {
+                    buttons: u64::from(buttons::A),
+                    ..connected()
+                }),
+                &[]
+            ),
             [
-                Event::GamepadButton { device: PAD, button: GamepadButton::South, pressed: false },
-                Event::GamepadButton { device: PAD, button: GamepadButton::Start, pressed: false },
-                Event::GamepadAxis { device: PAD, axis: GamepadAxis::RightTrigger, value: 0.0 },
+                Event::GamepadButton {
+                    device: PAD,
+                    button: GamepadButton::South,
+                    pressed: false
+                },
+                Event::GamepadButton {
+                    device: PAD,
+                    button: GamepadButton::Start,
+                    pressed: false
+                },
+                Event::GamepadAxis {
+                    device: PAD,
+                    axis: GamepadAxis::RightTrigger,
+                    value: 0.0
+                },
             ]
         );
     }
@@ -214,11 +334,30 @@ mod tests {
         let mut controls = Controls::default();
         scan(&mut controls, &pads(connected()), &[]);
         assert_eq!(
-            scan(&mut controls, &pads(Pad { sticks: [32767, 32767, 0, -40000], ..connected() }), &[]),
+            scan(
+                &mut controls,
+                &pads(Pad {
+                    sticks: [32767, 32767, 0, -40000],
+                    ..connected()
+                }),
+                &[]
+            ),
             [
-                Event::GamepadAxis { device: PAD, axis: GamepadAxis::LeftX, value: 1.0 },
-                Event::GamepadAxis { device: PAD, axis: GamepadAxis::LeftY, value: 1.0 },
-                Event::GamepadAxis { device: PAD, axis: GamepadAxis::RightY, value: -1.0 },
+                Event::GamepadAxis {
+                    device: PAD,
+                    axis: GamepadAxis::LeftX,
+                    value: 1.0
+                },
+                Event::GamepadAxis {
+                    device: PAD,
+                    axis: GamepadAxis::LeftY,
+                    value: 1.0
+                },
+                Event::GamepadAxis {
+                    device: PAD,
+                    axis: GamepadAxis::RightY,
+                    value: -1.0
+                },
             ]
         );
     }
@@ -227,21 +366,58 @@ mod tests {
     fn fingers_start_move_and_end_by_id_in_window_pixels() {
         let mut controls = Controls::default();
         let none = pads(Pad::default());
-        let a = Finger { id: 3, x: 100, y: 200 };
-        let b = Finger { id: 4, x: 1279, y: 719 };
-        assert_eq!(scan(&mut controls, &none, &[a]), [Event::Touch { id: 3, phase: TouchPhase::Started, position: Vec2::new(100.0, 200.0) }]);
+        let a = Finger {
+            id: 3,
+            x: 100,
+            y: 200,
+        };
+        let b = Finger {
+            id: 4,
+            x: 1279,
+            y: 719,
+        };
+        assert_eq!(
+            scan(&mut controls, &none, &[a]),
+            [Event::Touch {
+                id: 3,
+                phase: TouchPhase::Started,
+                position: Vec2::new(100.0, 200.0)
+            }]
+        );
         assert!(scan(&mut controls, &none, &[a]).is_empty());
         let moved = Finger { x: 102, ..a };
         assert_eq!(
             scan(&mut controls, &none, &[moved, b]),
             [
-                Event::Touch { id: 3, phase: TouchPhase::Moved, position: Vec2::new(102.0, 200.0) },
-                Event::Touch { id: 4, phase: TouchPhase::Started, position: Vec2::new(1279.0, 719.0) },
+                Event::Touch {
+                    id: 3,
+                    phase: TouchPhase::Moved,
+                    position: Vec2::new(102.0, 200.0)
+                },
+                Event::Touch {
+                    id: 4,
+                    phase: TouchPhase::Started,
+                    position: Vec2::new(1279.0, 719.0)
+                },
             ]
         );
-        assert_eq!(scan(&mut controls, &none, &[b]), [Event::Touch { id: 3, phase: TouchPhase::Ended, position: Vec2::new(102.0, 200.0) }]);
+        assert_eq!(
+            scan(&mut controls, &none, &[b]),
+            [Event::Touch {
+                id: 3,
+                phase: TouchPhase::Ended,
+                position: Vec2::new(102.0, 200.0)
+            }]
+        );
         let mut docked = Vec::new();
         Controls::default().events(&none, &[a], 1920, |e| docked.push(e));
-        assert_eq!(docked[0], Event::Touch { id: 3, phase: TouchPhase::Started, position: Vec2::new(150.0, 300.0) });
+        assert_eq!(
+            docked[0],
+            Event::Touch {
+                id: 3,
+                phase: TouchPhase::Started,
+                position: Vec2::new(150.0, 300.0)
+            }
+        );
     }
 }

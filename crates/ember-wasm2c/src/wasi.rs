@@ -25,7 +25,9 @@ pub fn environ_sizes_get(mem: Memory, count: u32, size: u32) -> u32 {
 pub fn clock_time_get(mem: Memory, id: u32, out: u32) -> u32 {
     static START: OnceLock<Instant> = OnceLock::new();
     let ns = match id {
-        0 => SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |t| t.as_nanos() as u64),
+        0 => SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map_or(0, |t| t.as_nanos() as u64),
         1..=3 => START.get_or_init(Instant::now).elapsed().as_nanos() as u64,
         _ => return EINVAL,
     };
@@ -43,7 +45,10 @@ pub fn random_get(mem: Memory, buf: u32, len: u32) -> u32 {
     }
     let mut s = STATE.load(Ordering::Relaxed);
     if s == 0 {
-        s = SystemTime::now().duration_since(UNIX_EPOCH).map_or(0x9E37_79B9, |t| t.as_nanos() as u64) | 1;
+        s = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map_or(0x9E37_79B9, |t| t.as_nanos() as u64)
+            | 1;
     }
     for i in 0..len {
         s ^= s >> 12;
@@ -67,7 +72,10 @@ pub fn fd_write(mem: Memory, fd: u32, iovs: u32, n: u32, nwritten: u32) -> u32 {
     let line = &mut lines[stream as usize];
     let mut total = 0u32;
     for k in 0..n {
-        let (p, len) = (mem.get::<u32>(iovs + 8 * k), mem.get::<u32>(iovs + 8 * k + 4));
+        let (p, len) = (
+            mem.get::<u32>(iovs + 8 * k),
+            mem.get::<u32>(iovs + 8 * k + 4),
+        );
         let Some(bytes) = i32::try_from(len).ok().and_then(|len| mem.bytes(p, len)) else {
             return EFAULT;
         };
@@ -110,17 +118,30 @@ pub fn fd_fdstat_get(mem: Memory, fd: u32, out: u32) -> u32 {
 macro_rules! wasi {
     () => {
         #[unsafe(export_name = "w2c_wasi__snapshot__preview1_environ_sizes_get")]
-        extern "C" fn wasi_environ_sizes_get(_: *mut ::core::ffi::c_void, count: u32, size: u32) -> u32 {
+        extern "C" fn wasi_environ_sizes_get(
+            _: *mut ::core::ffi::c_void,
+            count: u32,
+            size: u32,
+        ) -> u32 {
             $crate::wasi::environ_sizes_get($crate::rt::memory(), count, size)
         }
 
         #[unsafe(export_name = "w2c_wasi__snapshot__preview1_environ_get")]
-        extern "C" fn wasi_environ_get(_: *mut ::core::ffi::c_void, _environ: u32, _buf: u32) -> u32 {
+        extern "C" fn wasi_environ_get(
+            _: *mut ::core::ffi::c_void,
+            _environ: u32,
+            _buf: u32,
+        ) -> u32 {
             $crate::wasi::ESUCCESS
         }
 
         #[unsafe(export_name = "w2c_wasi__snapshot__preview1_clock_time_get")]
-        extern "C" fn wasi_clock_time_get(_: *mut ::core::ffi::c_void, id: u32, _precision: u64, out: u32) -> u32 {
+        extern "C" fn wasi_clock_time_get(
+            _: *mut ::core::ffi::c_void,
+            id: u32,
+            _precision: u64,
+            out: u32,
+        ) -> u32 {
             $crate::wasi::clock_time_get($crate::rt::memory(), id, out)
         }
 
@@ -130,7 +151,13 @@ macro_rules! wasi {
         }
 
         #[unsafe(export_name = "w2c_wasi__snapshot__preview1_fd_write")]
-        extern "C" fn wasi_fd_write(_: *mut ::core::ffi::c_void, fd: u32, iovs: u32, n: u32, nwritten: u32) -> u32 {
+        extern "C" fn wasi_fd_write(
+            _: *mut ::core::ffi::c_void,
+            fd: u32,
+            iovs: u32,
+            n: u32,
+            nwritten: u32,
+        ) -> u32 {
             $crate::wasi::fd_write($crate::rt::memory(), fd, iovs, n, nwritten)
         }
 
@@ -141,12 +168,26 @@ macro_rules! wasi {
 
         #[unsafe(export_name = "w2c_wasi__snapshot__preview1_fd_close")]
         extern "C" fn wasi_fd_close(_: *mut ::core::ffi::c_void, fd: u32) -> u32 {
-            if fd <= 2 { $crate::wasi::ESUCCESS } else { $crate::wasi::EBADF }
+            if fd <= 2 {
+                $crate::wasi::ESUCCESS
+            } else {
+                $crate::wasi::EBADF
+            }
         }
 
         #[unsafe(export_name = "w2c_wasi__snapshot__preview1_fd_seek")]
-        extern "C" fn wasi_fd_seek(_: *mut ::core::ffi::c_void, fd: u32, _offset: u64, _whence: u32, _out: u32) -> u32 {
-            if fd <= 2 { $crate::wasi::ESPIPE } else { $crate::wasi::EBADF }
+        extern "C" fn wasi_fd_seek(
+            _: *mut ::core::ffi::c_void,
+            fd: u32,
+            _offset: u64,
+            _whence: u32,
+            _out: u32,
+        ) -> u32 {
+            if fd <= 2 {
+                $crate::wasi::ESPIPE
+            } else {
+                $crate::wasi::EBADF
+            }
         }
 
         #[unsafe(export_name = "w2c_wasi__snapshot__preview1_fd_prestat_get")]
@@ -155,42 +196,88 @@ macro_rules! wasi {
         }
 
         #[unsafe(export_name = "w2c_wasi__snapshot__preview1_fd_prestat_dir_name")]
-        extern "C" fn wasi_fd_prestat_dir_name(_: *mut ::core::ffi::c_void, _fd: u32, _path: u32, _len: u32) -> u32 {
+        extern "C" fn wasi_fd_prestat_dir_name(
+            _: *mut ::core::ffi::c_void,
+            _fd: u32,
+            _path: u32,
+            _len: u32,
+        ) -> u32 {
             $crate::wasi::EBADF
         }
 
         #[unsafe(export_name = "w2c_wasi__snapshot__preview1_fd_advise")]
-        extern "C" fn wasi_fd_advise(_: *mut ::core::ffi::c_void, _fd: u32, _offset: u64, _len: u64, _advice: u32) -> u32 {
+        extern "C" fn wasi_fd_advise(
+            _: *mut ::core::ffi::c_void,
+            _fd: u32,
+            _offset: u64,
+            _len: u64,
+            _advice: u32,
+        ) -> u32 {
             $crate::wasi::ENOSYS
         }
 
         #[unsafe(export_name = "w2c_wasi__snapshot__preview1_fd_fdstat_set_flags")]
-        extern "C" fn wasi_fd_fdstat_set_flags(_: *mut ::core::ffi::c_void, _fd: u32, _flags: u32) -> u32 {
+        extern "C" fn wasi_fd_fdstat_set_flags(
+            _: *mut ::core::ffi::c_void,
+            _fd: u32,
+            _flags: u32,
+        ) -> u32 {
             $crate::wasi::ENOSYS
         }
 
         #[unsafe(export_name = "w2c_wasi__snapshot__preview1_fd_filestat_get")]
-        extern "C" fn wasi_fd_filestat_get(_: *mut ::core::ffi::c_void, _fd: u32, _out: u32) -> u32 {
+        extern "C" fn wasi_fd_filestat_get(
+            _: *mut ::core::ffi::c_void,
+            _fd: u32,
+            _out: u32,
+        ) -> u32 {
             $crate::wasi::ENOSYS
         }
 
         #[unsafe(export_name = "w2c_wasi__snapshot__preview1_fd_pread")]
-        extern "C" fn wasi_fd_pread(_: *mut ::core::ffi::c_void, _fd: u32, _iovs: u32, _n: u32, _offset: u64, _out: u32) -> u32 {
+        extern "C" fn wasi_fd_pread(
+            _: *mut ::core::ffi::c_void,
+            _fd: u32,
+            _iovs: u32,
+            _n: u32,
+            _offset: u64,
+            _out: u32,
+        ) -> u32 {
             $crate::wasi::ENOSYS
         }
 
         #[unsafe(export_name = "w2c_wasi__snapshot__preview1_fd_read")]
-        extern "C" fn wasi_fd_read(_: *mut ::core::ffi::c_void, _fd: u32, _iovs: u32, _n: u32, _out: u32) -> u32 {
+        extern "C" fn wasi_fd_read(
+            _: *mut ::core::ffi::c_void,
+            _fd: u32,
+            _iovs: u32,
+            _n: u32,
+            _out: u32,
+        ) -> u32 {
             $crate::wasi::ENOSYS
         }
 
         #[unsafe(export_name = "w2c_wasi__snapshot__preview1_fd_readdir")]
-        extern "C" fn wasi_fd_readdir(_: *mut ::core::ffi::c_void, _fd: u32, _buf: u32, _len: u32, _cookie: u64, _out: u32) -> u32 {
+        extern "C" fn wasi_fd_readdir(
+            _: *mut ::core::ffi::c_void,
+            _fd: u32,
+            _buf: u32,
+            _len: u32,
+            _cookie: u64,
+            _out: u32,
+        ) -> u32 {
             $crate::wasi::ENOSYS
         }
 
         #[unsafe(export_name = "w2c_wasi__snapshot__preview1_path_filestat_get")]
-        extern "C" fn wasi_path_filestat_get(_: *mut ::core::ffi::c_void, _fd: u32, _flags: u32, _path: u32, _len: u32, _out: u32) -> u32 {
+        extern "C" fn wasi_path_filestat_get(
+            _: *mut ::core::ffi::c_void,
+            _fd: u32,
+            _flags: u32,
+            _path: u32,
+            _len: u32,
+            _out: u32,
+        ) -> u32 {
             $crate::wasi::ENOSYS
         }
 
@@ -212,17 +299,36 @@ macro_rules! wasi {
         }
 
         #[unsafe(export_name = "w2c_wasi__snapshot__preview1_path_readlink")]
-        extern "C" fn wasi_path_readlink(_: *mut ::core::ffi::c_void, _fd: u32, _path: u32, _len: u32, _buf: u32, _buf_len: u32, _out: u32) -> u32 {
+        extern "C" fn wasi_path_readlink(
+            _: *mut ::core::ffi::c_void,
+            _fd: u32,
+            _path: u32,
+            _len: u32,
+            _buf: u32,
+            _buf_len: u32,
+            _out: u32,
+        ) -> u32 {
             $crate::wasi::ENOSYS
         }
 
         #[unsafe(export_name = "w2c_wasi__snapshot__preview1_path_unlink_file")]
-        extern "C" fn wasi_path_unlink_file(_: *mut ::core::ffi::c_void, _fd: u32, _path: u32, _len: u32) -> u32 {
+        extern "C" fn wasi_path_unlink_file(
+            _: *mut ::core::ffi::c_void,
+            _fd: u32,
+            _path: u32,
+            _len: u32,
+        ) -> u32 {
             $crate::wasi::ENOSYS
         }
 
         #[unsafe(export_name = "w2c_wasi__snapshot__preview1_poll_oneoff")]
-        extern "C" fn wasi_poll_oneoff(_: *mut ::core::ffi::c_void, _in: u32, _out: u32, _n: u32, _events: u32) -> u32 {
+        extern "C" fn wasi_poll_oneoff(
+            _: *mut ::core::ffi::c_void,
+            _in: u32,
+            _out: u32,
+            _n: u32,
+            _events: u32,
+        ) -> u32 {
             $crate::wasi::ENOSYS
         }
 

@@ -37,7 +37,12 @@ impl Gxm {
         let planes = new_texture(layout, sys::FORMAT_CHANNELS, linear)?;
         // SAFETY: an RGBA8 texture of `layout` and its planes, twice its size; the GPU only reads
         // the one and has not drawn the other.
-        unsafe { texture::channels(texels(tex, layout.byte_len()), texels(planes, layout.byte_len() * 2)) };
+        unsafe {
+            texture::channels(
+                texels(tex, layout.byte_len()),
+                texels(planes, layout.byte_len() * 2),
+            )
+        };
         self.channels.insert(tex, planes);
         Some(planes)
     }
@@ -53,7 +58,15 @@ impl Gpu for Gxm {
     const SIDES: RangeInclusive<u32> = texture::MIN_SIZE..=texture::MAX_SIZE;
 
     fn create(&mut self, layout: Layout, format: Format, linear: bool) -> Option<*mut EvTexture> {
-        new_texture(layout, if format == Format::A8 { sys::FORMAT_A8 } else { sys::FORMAT_RGBA8 }, linear)
+        new_texture(
+            layout,
+            if format == Format::A8 {
+                sys::FORMAT_A8
+            } else {
+                sys::FORMAT_RGBA8
+            },
+            linear,
+        )
     }
 
     fn free(&mut self, tex: *mut EvTexture) {
@@ -73,10 +86,19 @@ impl Gpu for Gxm {
         texture::mask(mask, layout, unsafe { texels(tex, layout.texels()) });
     }
 
-    fn write_glyphs(&mut self, tex: *mut EvTexture, layout: Layout, pixels: &[u8], size: u32, region: [u32; 4]) {
+    fn write_glyphs(
+        &mut self,
+        tex: *mut EvTexture,
+        layout: Layout,
+        pixels: &[u8],
+        size: u32,
+        region: [u32; 4],
+    ) {
         // SAFETY: an A8 texture of `layout`, not read by the GPU (see the top). Only the region's
         // rows are written.
-        texture::glyphs(pixels, size, region, layout, unsafe { texels(tex, layout.texels()) });
+        texture::glyphs(pixels, size, region, layout, unsafe {
+            texels(tex, layout.texels())
+        });
     }
 }
 
@@ -123,7 +145,11 @@ impl Renderer {
         draw::collect(engine, target, &mut frame);
         let clear = rgba32(engine.clear_color);
         #[cfg(feature = "render3d")]
-        let clear = self.scene.as_ref().and_then(|_| crate::render3d::clear_color(engine)).unwrap_or(clear);
+        let clear = self
+            .scene
+            .as_ref()
+            .and_then(|_| crate::render3d::clear_color(engine))
+            .unwrap_or(clear);
         #[cfg(not(feature = "render3d"))]
         self.warn_scene(engine);
         let begun = Instant::now();
@@ -133,7 +159,13 @@ impl Renderer {
         self.cache.begin_frame(&mut self.gxm, &engine.assets);
         #[cfg(feature = "render3d")]
         if let Some(scene) = &mut self.scene {
-            scene.draw(engine, &mut self.gxm, &mut self.cache, self.white, target.x / target.y);
+            scene.draw(
+                engine,
+                &mut self.gxm,
+                &mut self.cache,
+                self.white,
+                target.x / target.y,
+            );
         }
         if let Some(ui) = engine.services.get_mut::<Ui>() {
             let (paint, atlas) = ui.paint_frame_with_atlas();
@@ -144,7 +176,9 @@ impl Renderer {
         'draw: for (batch, quads) in frame.batches() {
             let tex = match batch.source {
                 Source::White => Some(self.white),
-                source => self.cache.get(&mut self.gxm, &engine.assets, &frame.masks, source),
+                source => self
+                    .cache
+                    .get(&mut self.gxm, &engine.assets, &frame.masks, source),
             };
             let Some((tex, layout)) = tex else { continue };
             let state = state(&batch, &frame.views[usize::from(batch.view)], target);
@@ -152,7 +186,8 @@ impl Renderer {
                 None => {
                     set_state(&mut current, state);
                     self.vertices.clear();
-                    self.vertices.extend(quads.iter().flat_map(|q| quad::vertices(q, layout)));
+                    self.vertices
+                        .extend(quads.iter().flat_map(|q| quad::vertices(q, layout)));
                     draw_vertices(tex, read(&batch), None, &self.vertices)
                 }
                 Some(adjust) => {
@@ -164,13 +199,21 @@ impl Renderer {
                         Some(planes) => quads.iter().all(|q| {
                             let vertices = quad::vertices(q, layout);
                             console::adjust_passes(adjust, q.colors).all(|pass| {
-                                set_state(&mut current, State { blend: pass.blend, ..state });
+                                set_state(
+                                    &mut current,
+                                    State {
+                                        blend: pass.blend,
+                                        ..state
+                                    },
+                                );
                                 draw_pass(tex, planes, pass, vertices)
                             })
                         }),
                         None => {
                             if !std::mem::replace(&mut self.warned_planes, true) {
-                                log::warn!("out of GPU memory for a colour-adjusted texture's channel planes: its sprites are not drawn until they fit");
+                                log::warn!(
+                                    "out of GPU memory for a colour-adjusted texture's channel planes: its sprites are not drawn until they fit"
+                                );
                             }
                             true
                         }
@@ -179,7 +222,9 @@ impl Renderer {
             };
             if !drawn {
                 if !std::mem::replace(&mut self.warned_full, true) {
-                    log::warn!("more quads than the frame's vertex memory holds: the rest of the frame is not drawn");
+                    log::warn!(
+                        "more quads than the frame's vertex memory holds: the rest of the frame is not drawn"
+                    );
                 }
                 break 'draw;
             }
@@ -194,11 +239,19 @@ impl Renderer {
 
     #[cfg(not(feature = "render3d"))]
     fn warn_scene(&mut self, engine: &Engine) {
-        let Some(frames) = &mut self.scene_check else { return };
+        let Some(frames) = &mut self.scene_check else {
+            return;
+        };
         if *frames > 0 {
             *frames -= 1;
-        } else if engine.services.get::<ember_core::ember_gfx::Frame3d>().is_some_and(|f| f.active) {
-            log::warn!("the game draws a 3D scene, which this build leaves out: build it with tools/vita/build-vpk.sh --render3d");
+        } else if engine
+            .services
+            .get::<ember_core::ember_gfx::Frame3d>()
+            .is_some_and(|f| f.active)
+        {
+            log::warn!(
+                "the game draws a 3D scene, which this build leaves out: build it with tools/vita/build-vpk.sh --render3d"
+            );
             self.scene_check = None;
         } else {
             *frames = 59;
@@ -217,11 +270,24 @@ fn set_state(current: &mut Option<State>, state: State) {
 fn draw_vertices(tex: *mut EvTexture, read: i32, plane: Option<u8>, vertices: &[Vertex]) -> bool {
     vertices.chunks(16384 * 4).all(|chunk| {
         // SAFETY: `tex` is a live texture and the vertices live for the call, which copies them.
-        unsafe { sys::ev_draw(tex, read, plane.map_or(0, i32::from), chunk.as_ptr(), (chunk.len() / 4) as u32) != 0 }
+        unsafe {
+            sys::ev_draw(
+                tex,
+                read,
+                plane.map_or(0, i32::from),
+                chunk.as_ptr(),
+                (chunk.len() / 4) as u32,
+            ) != 0
+        }
     })
 }
 
-fn draw_pass(tex: *mut EvTexture, planes: *mut EvTexture, pass: Pass, mut vertices: [Vertex; 4]) -> bool {
+fn draw_pass(
+    tex: *mut EvTexture,
+    planes: *mut EvTexture,
+    pass: Pass,
+    mut vertices: [Vertex; 4],
+) -> bool {
     for (vertex, color) in vertices.iter_mut().zip(pass.colors) {
         vertex.color = color;
     }
@@ -240,11 +306,23 @@ fn read(batch: &Batch) -> i32 {
 }
 
 fn state(batch: &Batch, view: &draw::Mat4, target: Vec2) -> State {
-    State { blend: console::blend_code(batch.blend), scissored: u8::from(batch.scissor.is_some()), scissor: batch.scissor.unwrap_or_default(), wvp: console::projection(view, target.x, target.y) }
+    State {
+        blend: console::blend_code(batch.blend),
+        scissored: u8::from(batch.scissor.is_some()),
+        scissor: batch.scissor.unwrap_or_default(),
+        wvp: console::projection(view, target.x, target.y),
+    }
 }
 
 fn new_texture(layout: Layout, format: i32, linear: bool) -> Option<*mut EvTexture> {
     // SAFETY: allocates a texture of power-of-two sides from 8 to 2048 (every layout here is made with Gxm::SIDES).
-    let tex = unsafe { sys::ev_texture_new(layout.width as u16, layout.height as u16, format, i32::from(linear)) };
+    let tex = unsafe {
+        sys::ev_texture_new(
+            layout.width as u16,
+            layout.height as u16,
+            format,
+            i32::from(linear),
+        )
+    };
     (!tex.is_null()).then_some(tex)
 }

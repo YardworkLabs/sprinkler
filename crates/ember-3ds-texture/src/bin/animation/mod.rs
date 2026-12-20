@@ -10,17 +10,29 @@ fn number(text: &str) -> io::Result<u32> {
 }
 
 pub fn cook(root: &Path, path: &str) -> Result<(), Box<dyn std::error::Error>> {
-    if path.is_empty() || Path::new(path).components().any(|c| !matches!(c, Component::Normal(_))) {
+    if path.is_empty()
+        || Path::new(path)
+            .components()
+            .any(|c| !matches!(c, Component::Normal(_)))
+    {
         return Err("expected relative image path".into());
     }
     let input = root.join(path);
     let list = root.join(format!("{path}.frames"));
     let text = fs::read_to_string(&list)?;
     let mut lines = text.lines();
-    let mut grid = lines.next().ok_or("missing grid")?.split_whitespace().map(number);
+    let mut grid = lines
+        .next()
+        .ok_or("missing grid")?
+        .split_whitespace()
+        .map(number);
     let cols = grid.next().ok_or("no columns")??;
     let rows = grid.next().ok_or("no rows")??;
-    if grid.next().is_some() || !(1..=511).contains(&cols) || !(1..=511).contains(&rows) || cols * rows >= 131072 {
+    if grid.next().is_some()
+        || !(1..=511).contains(&cols)
+        || !(1..=511).contains(&rows)
+        || cols * rows >= 131072
+    {
         return Err("invalid animation grid".into());
     }
     let image = image::open(&input)?.into_rgba8();
@@ -66,7 +78,11 @@ pub fn cook(root: &Path, path: &str) -> Result<(), Box<dyn std::error::Error>> {
         let mut pixels = vec![0; (w * h * 2) as usize];
         for j in 0..h {
             for i in 0..w {
-                format.put(&mut pixels, (j * w + i) as usize, image.get_pixel(x + i, y + j).0);
+                format.put(
+                    &mut pixels,
+                    (j * w + i) as usize,
+                    image.get_pixel(x + i, y + j).0,
+                );
             }
         }
         let at = 16 * tile;
@@ -96,7 +112,10 @@ pub fn cook(root: &Path, path: &str) -> Result<(), Box<dyn std::error::Error>> {
     fs::write(root.join(&texels), &out)?;
     fs::write(input, header.to_bytes()?)?;
     fs::remove_file(list)?;
-    println!("{path}: {count} poses, {} bytes with animation index", out.len());
+    println!(
+        "{path}: {count} poses, {} bytes with animation index",
+        out.len()
+    );
     Ok(())
 }
 

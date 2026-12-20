@@ -9,11 +9,26 @@ pub struct Shown {
 
 impl Shown {
     pub fn new(clear: u32, quads: &[HudQuad], revision: impl Fn(TextureId) -> u64) -> Shown {
-        Shown { clear, quads: quads.to_vec(), revisions: quads.iter().map(|q| revision(q.texture)).collect() }
+        Shown {
+            clear,
+            quads: quads.to_vec(),
+            revisions: quads.iter().map(|q| revision(q.texture)).collect(),
+        }
     }
 
-    pub fn shows(&self, clear: u32, quads: &[HudQuad], revision: impl Fn(TextureId) -> u64) -> bool {
-        self.clear == clear && self.quads == quads && self.quads.iter().map(|q| revision(q.texture)).eq(self.revisions.iter().copied())
+    pub fn shows(
+        &self,
+        clear: u32,
+        quads: &[HudQuad],
+        revision: impl Fn(TextureId) -> u64,
+    ) -> bool {
+        self.clear == clear
+            && self.quads == quads
+            && self
+                .quads
+                .iter()
+                .map(|q| revision(q.texture))
+                .eq(self.revisions.iter().copied())
     }
 }
 
@@ -26,7 +41,12 @@ mod tests {
     const CLEAR: u32 = 0xff00_0000;
 
     fn quad(texture: u64) -> HudQuad {
-        HudQuad { texture: TextureId(texture), rect: Vec4::new(1.0, 2.0, 30.0, 40.0), color: Vec4::ONE, ..Default::default() }
+        HudQuad {
+            texture: TextureId(texture),
+            rect: Vec4::new(1.0, 2.0, 30.0, 40.0),
+            color: Vec4::ONE,
+            ..Default::default()
+        }
     }
 
     fn revisions(written: u64) -> impl Fn(TextureId) -> u64 {
@@ -42,11 +62,23 @@ mod tests {
         let quads = [quad(1), quad(2)];
         let shown = Shown::new(CLEAR, &quads, revisions(3));
         assert!(shown.shows(CLEAR, &quads, revisions(3)));
-        assert!(!shown.shows(0xff00_00ff, &quads, revisions(3)), "clear colour");
+        assert!(
+            !shown.shows(0xff00_00ff, &quads, revisions(3)),
+            "clear colour"
+        );
         assert!(!shown.shows(CLEAR, &quads[..1], revisions(3)), "quads");
-        assert!(!shown.shows(CLEAR, &[quad(1), quad(3)], revisions(3)), "another texture");
-        assert!(!shown.shows(CLEAR, &quads, revisions(4)), "a texture written or reloaded");
-        assert!(!shown.shows(CLEAR, &quads, revisions(0)), "a texture removed");
+        assert!(
+            !shown.shows(CLEAR, &[quad(1), quad(3)], revisions(3)),
+            "another texture"
+        );
+        assert!(
+            !shown.shows(CLEAR, &quads, revisions(4)),
+            "a texture written or reloaded"
+        );
+        assert!(
+            !shown.shows(CLEAR, &quads, revisions(0)),
+            "a texture removed"
+        );
     }
 
     #[test]

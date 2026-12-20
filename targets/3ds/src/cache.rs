@@ -37,28 +37,58 @@ pub struct Filtering {
 }
 
 impl Filtering {
-    pub const LINEAR: Filtering = Filtering { magnify: true, minify: true };
-    pub const NEAREST: Filtering = Filtering { magnify: false, minify: false };
+    pub const LINEAR: Filtering = Filtering {
+        magnify: true,
+        minify: true,
+    };
+    pub const NEAREST: Filtering = Filtering {
+        magnify: false,
+        minify: false,
+    };
 }
 
 pub trait Gpu {
     type Texture: Copy;
     const SIDES: RangeInclusive<u32>;
 
-    fn create(&mut self, layout: Layout, format: Format, filtering: Filtering) -> Option<Self::Texture>;
+    fn create(
+        &mut self,
+        layout: Layout,
+        format: Format,
+        filtering: Filtering,
+    ) -> Option<Self::Texture>;
     fn free(&mut self, texture: Self::Texture);
 
     fn image(&self, data: &TextureData) -> Option<(Layout, Format)> {
-        rgba8(data).then(|| (Layout::for_image(data.width, data.height, Self::SIDES), Format::Rgba8))
+        rgba8(data).then(|| {
+            (
+                Layout::for_image(data.width, data.height, Self::SIDES),
+                Format::Rgba8,
+            )
+        })
     }
 
     fn tiles(&self, _data: &TextureData) -> Option<Tiles> {
         None
     }
 
-    fn write_image(&mut self, texture: Self::Texture, layout: Layout, format: Format, data: &TextureData, tile: u32) -> bool;
+    fn write_image(
+        &mut self,
+        texture: Self::Texture,
+        layout: Layout,
+        format: Format,
+        data: &TextureData,
+        tile: u32,
+    ) -> bool;
     fn write_mask(&mut self, texture: Self::Texture, layout: Layout, mask: &Mask);
-    fn write_glyphs(&mut self, texture: Self::Texture, layout: Layout, pixels: &[u8], size: u32, region: [u32; 4]);
+    fn write_glyphs(
+        &mut self,
+        texture: Self::Texture,
+        layout: Layout,
+        pixels: &[u8],
+        size: u32,
+        region: [u32; 4],
+    );
 
     fn room(&self, _bytes: usize) -> bool {
         true
@@ -103,7 +133,15 @@ pub struct TextureCache<T> {
 
 impl<T> Default for TextureCache<T> {
     fn default() -> Self {
-        Self { textures: HashMap::new(), glyph_pages: Vec::new(), masks: HashMap::new(), frames: 0, warned_glyphs: false, budget: usize::MAX, resident: 0 }
+        Self {
+            textures: HashMap::new(),
+            glyph_pages: Vec::new(),
+            masks: HashMap::new(),
+            frames: 0,
+            warned_glyphs: false,
+            budget: usize::MAX,
+            resident: 0,
+        }
     }
 }
 
@@ -122,21 +160,42 @@ impl<T: Copy> TextureCache<T> {
         self.frames += 1;
     }
 
-    pub fn get<G: Gpu<Texture = T>>(&mut self, gpu: &mut G, assets: &AssetStore, masks: &[Mask], source: Source) -> Option<(T, Layout)> {
+    pub fn get<G: Gpu<Texture = T>>(
+        &mut self,
+        gpu: &mut G,
+        assets: &AssetStore,
+        masks: &[Mask],
+        source: Source,
+    ) -> Option<(T, Layout)> {
         match source {
             Source::White => None,
             Source::Texture(id) => self.tile(gpu, assets, id, 0),
             Source::Glyphs(page) => self.glyph_pages.get(page as usize).copied().flatten(),
-            Source::Mask(index) => masks.get(index as usize).and_then(|mask| self.mask(gpu, mask)),
+            Source::Mask(index) => masks
+                .get(index as usize)
+                .and_then(|mask| self.mask(gpu, mask)),
         }
     }
 
-    pub fn tiles<G: Gpu<Texture = T>>(&self, gpu: &G, assets: &AssetStore, source: Source) -> Option<Tiles> {
-        let Source::Texture(id) = source else { return None };
+    pub fn tiles<G: Gpu<Texture = T>>(
+        &self,
+        gpu: &G,
+        assets: &AssetStore,
+        source: Source,
+    ) -> Option<Tiles> {
+        let Source::Texture(id) = source else {
+            return None;
+        };
         gpu.tiles(assets.textures.get(TextureId(id))?)
     }
 
-    pub fn tile<G: Gpu<Texture = T>>(&mut self, gpu: &mut G, assets: &AssetStore, id: u64, tile: u32) -> Option<(T, Layout)> {
+    pub fn tile<G: Gpu<Texture = T>>(
+        &mut self,
+        gpu: &mut G,
+        assets: &AssetStore,
+        id: u64,
+        tile: u32,
+    ) -> Option<(T, Layout)> {
         let key = (id, tile);
         let (revision, now) = (assets.textures.revision(TextureId(id)), self.frames);
         if let Some(cached) = self.textures.get_mut(&key) {
@@ -148,19 +207,42 @@ impl<T: Copy> TextureCache<T> {
                 return None;
             }
         }
-        let data = assets.textures.get(TextureId(id)).filter(|data| data.array_layers.is_none() && data.width > 0 && data.height > 0 && (data.is_compressed() || rgba8(data)))?;
+        let data = assets.textures.get(TextureId(id)).filter(|data| {
+            data.array_layers.is_none()
+                && data.width > 0
+                && data.height > 0
+                && (data.is_compressed() || rgba8(data))
+        })?;
         let old = self.textures.remove(&key);
         let failed_before = old.as_ref().is_some_and(|old| old.upload.is_none());
         let mut old = old.and_then(|old| old.upload);
-        let filtering = Filtering { magnify: data.sampler.mag == Filter::Linear, minify: true };
-        let wanted = gpu.image(data).map(|(layout, format)| (layout, format, filtering));
-        if let Some(upload) = old.take_if(|old| wanted != Some((old.layout, old.format, old.filtering))) {
+        let filtering = Filtering {
+            magnify: data.sampler.mag == Filter::Linear,
+            minify: true,
+        };
+        let wanted = gpu
+            .image(data)
+            .map(|(layout, format)| (layout, format, filtering));
+        if let Some(upload) =
+            old.take_if(|old| wanted != Some((old.layout, old.format, old.filtering)))
+        {
             self.resident -= upload.bytes();
             gpu.free(upload.texture);
         }
         let Some((layout, format, filtering)) = wanted else {
-            log::warn!("texture {id} ({}x{}): this GPU cannot draw its format", data.width, data.height);
-            self.textures.insert(key, Cached { upload: None, revision, used: now });
+            log::warn!(
+                "texture {id} ({}x{}): this GPU cannot draw its format",
+                data.width,
+                data.height
+            );
+            self.textures.insert(
+                key,
+                Cached {
+                    upload: None,
+                    revision,
+                    used: now,
+                },
+            );
             return None;
         };
         let texture = match old {
@@ -169,25 +251,62 @@ impl<T: Copy> TextureCache<T> {
                 Some(texture) => texture,
                 None => {
                     if !failed_before {
-                        log::warn!("texture {id} ({}x{}): out of GPU memory, not drawn until it fits", data.width, data.height);
+                        log::warn!(
+                            "texture {id} ({}x{}): out of GPU memory, not drawn until it fits",
+                            data.width,
+                            data.height
+                        );
                     }
-                    self.textures.insert(key, Cached { upload: None, revision: 0, used: now });
+                    self.textures.insert(
+                        key,
+                        Cached {
+                            upload: None,
+                            revision: 0,
+                            used: now,
+                        },
+                    );
                     return None;
                 }
             },
         };
-        let upload = Upload { texture, layout, format, filtering };
+        let upload = Upload {
+            texture,
+            layout,
+            format,
+            filtering,
+        };
         if !gpu.write_image(texture, layout, format, data, tile) {
             self.resident -= upload.bytes();
             gpu.free(texture);
-            self.textures.insert(key, Cached { upload: None, revision, used: now });
+            self.textures.insert(
+                key,
+                Cached {
+                    upload: None,
+                    revision,
+                    used: now,
+                },
+            );
             return None;
         }
-        self.textures.insert(key, Cached { upload: Some(upload), revision, used: now });
+        self.textures.insert(
+            key,
+            Cached {
+                upload: Some(upload),
+                revision,
+                used: now,
+            },
+        );
         Some((texture, layout))
     }
 
-    fn create<G: Gpu<Texture = T>>(&mut self, gpu: &mut G, assets: &AssetStore, layout: Layout, format: Format, filtering: Filtering) -> Option<T> {
+    fn create<G: Gpu<Texture = T>>(
+        &mut self,
+        gpu: &mut G,
+        assets: &AssetStore,
+        layout: Layout,
+        format: Format,
+        filtering: Filtering,
+    ) -> Option<T> {
         let bytes = layout.texels() * format.texel_bytes();
         while (self.resident + bytes > self.budget || !gpu.room(bytes)) && self.evict_oldest(gpu) {}
         let texture = gpu.create(layout, format, filtering).or_else(|| {
@@ -207,8 +326,18 @@ impl<T: Copy> TextureCache<T> {
 
     fn evict_oldest<G: Gpu<Texture = T>>(&mut self, gpu: &mut G) -> bool {
         let now = self.frames;
-        let oldest = self.textures.iter().filter(|(_, c)| c.upload.is_some() && c.used < now).min_by_key(|(_, c)| c.used).map(|(&key, _)| key);
-        let Some(upload) = oldest.and_then(|key| self.textures.remove(&key)).and_then(|c| c.upload) else { return false };
+        let oldest = self
+            .textures
+            .iter()
+            .filter(|(_, c)| c.upload.is_some() && c.used < now)
+            .min_by_key(|(_, c)| c.used)
+            .map(|(&key, _)| key);
+        let Some(upload) = oldest
+            .and_then(|key| self.textures.remove(&key))
+            .and_then(|c| c.upload)
+        else {
+            return false;
+        };
         self.resident -= upload.bytes();
         gpu.free(upload.texture);
         true
@@ -220,12 +349,21 @@ impl<T: Copy> TextureCache<T> {
             return Some((cached.texture, cached.layout));
         }
         let layout = Layout::for_image(u32::from(mask.size.0), u32::from(mask.size.1), G::SIDES);
-        let texture = gpu.create(layout, Format::A8, Filtering::LINEAR).or_else(|| {
-            self.evict_masks(gpu, 0);
-            gpu.create(layout, Format::A8, Filtering::LINEAR)
-        })?;
+        let texture = gpu
+            .create(layout, Format::A8, Filtering::LINEAR)
+            .or_else(|| {
+                self.evict_masks(gpu, 0);
+                gpu.create(layout, Format::A8, Filtering::LINEAR)
+            })?;
         gpu.write_mask(texture, layout, mask);
-        self.masks.insert(*mask, CachedMask { texture, layout, used: self.frames });
+        self.masks.insert(
+            *mask,
+            CachedMask {
+                texture,
+                layout,
+                used: self.frames,
+            },
+        );
         Some((texture, layout))
     }
 
@@ -233,7 +371,13 @@ impl<T: Copy> TextureCache<T> {
         for region in atlas.take_dirty() {
             if let Some(&Some((texture, layout))) = self.glyph_pages.get(region.page as usize) {
                 let page = &atlas.pages()[region.page as usize];
-                gpu.write_glyphs(texture, layout, page.pixels(), page.size(), [region.x, region.y, region.width, region.height]);
+                gpu.write_glyphs(
+                    texture,
+                    layout,
+                    page.pixels(),
+                    page.size(),
+                    [region.x, region.y, region.width, region.height],
+                );
             }
         }
         let pages = atlas.pages();
@@ -245,17 +389,27 @@ impl<T: Copy> TextureCache<T> {
                 continue;
             }
             let layout = Layout::for_image(page.size(), page.size(), G::SIDES);
-            let texture = gpu.create(layout, Format::A8, Filtering::LINEAR).or_else(|| {
-                self.evict_masks(gpu, 0);
-                gpu.create(layout, Format::A8, Filtering::LINEAR)
-            });
+            let texture = gpu
+                .create(layout, Format::A8, Filtering::LINEAR)
+                .or_else(|| {
+                    self.evict_masks(gpu, 0);
+                    gpu.create(layout, Format::A8, Filtering::LINEAR)
+                });
             let Some(texture) = texture else {
                 if !std::mem::replace(&mut self.warned_glyphs, true) {
-                    log::warn!("glyph atlas page {index}: out of GPU memory, its text is not drawn until it fits");
+                    log::warn!(
+                        "glyph atlas page {index}: out of GPU memory, its text is not drawn until it fits"
+                    );
                 }
                 continue;
             };
-            gpu.write_glyphs(texture, layout, page.pixels(), page.size(), [0, 0, page.size(), page.size()]);
+            gpu.write_glyphs(
+                texture,
+                layout,
+                page.pixels(),
+                page.size(),
+                [0, 0, page.size(), page.size()],
+            );
             self.glyph_pages[index] = Some((texture, layout));
         }
     }
@@ -329,10 +483,22 @@ mod tests {
         }
 
         fn tiles(&self, data: &TextureData) -> Option<Tiles> {
-            (data.width > 64).then_some(Tiles { width: data.width, height: data.height, tile_width: 64, tile_height: 64 })
+            (data.width > 64).then_some(Tiles {
+                width: data.width,
+                height: data.height,
+                tile_width: 64,
+                tile_height: 64,
+            })
         }
 
-        fn write_image(&mut self, texture: u32, _: Layout, _: Format, _: &TextureData, tile: u32) -> bool {
+        fn write_image(
+            &mut self,
+            texture: u32,
+            _: Layout,
+            _: Format,
+            _: &TextureData,
+            tile: u32,
+        ) -> bool {
             self.writes.push(texture);
             self.tiles_written.push(tile);
             !self.unreadable
@@ -348,19 +514,40 @@ mod tests {
     }
 
     fn gpu(capacity: usize) -> Fake {
-        Fake { capacity, ..Default::default() }
+        Fake {
+            capacity,
+            ..Default::default()
+        }
     }
 
     fn image(assets: &mut AssetStore, side: u32) -> Source {
-        Source::Texture(assets.textures.insert(TextureData { width: side, height: side, pixels: vec![255; (side * side * 4) as usize], ..Default::default() }).0)
+        Source::Texture(
+            assets
+                .textures
+                .insert(TextureData {
+                    width: side,
+                    height: side,
+                    pixels: vec![255; (side * side * 4) as usize],
+                    ..Default::default()
+                })
+                .0,
+        )
     }
 
     fn mask(side: u16) -> Mask {
-        Mask { size: (side, side), rect: [0.0, 0.0, f32::from(side), f32::from(side)], radii: [2.0; 4], widths: [0.0; 4], plane: Plane::Fill }
+        Mask {
+            size: (side, side),
+            rect: [0.0, 0.0, f32::from(side), f32::from(side)],
+            radii: [2.0; 4],
+            widths: [0.0; 4],
+            plane: Plane::Fill,
+        }
     }
 
     fn id(source: Source) -> TextureId {
-        let Source::Texture(id) = source else { unreachable!() };
+        let Source::Texture(id) = source else {
+            unreachable!()
+        };
         TextureId(id)
     }
 
@@ -382,17 +569,47 @@ mod tests {
         cache.begin_frame(&mut gpu, &assets);
         assert_eq!(cache.get(&mut gpu, &assets, &[], Source::White), None);
         let (texture, layout) = cache.get(&mut gpu, &assets, &[], source).unwrap();
-        assert_eq!((texture, layout), (1, Layout { width: 8, height: 8, image_width: 4, image_height: 4 }));
+        assert_eq!(
+            (texture, layout),
+            (
+                1,
+                Layout {
+                    width: 8,
+                    height: 8,
+                    image_width: 4,
+                    image_height: 4
+                }
+            )
+        );
         cache.get(&mut gpu, &assets, &[], source);
         assert_eq!(gpu.writes, [1], "written once while unchanged");
         assets.textures.get_mut(id(source)).unwrap();
-        assert_eq!(cache.get(&mut gpu, &assets, &[], source).unwrap().0, 1, "the same layout is rewritten in place");
+        assert_eq!(
+            cache.get(&mut gpu, &assets, &[], source).unwrap().0,
+            1,
+            "the same layout is rewritten in place"
+        );
         assets.textures.get_mut(id(source)).unwrap().sampler.mag = Filter::Nearest;
-        assert_eq!(cache.get(&mut gpu, &assets, &[], source).unwrap().0, 2, "another filter is another texture");
-        let nearest = Filtering { magnify: false, minify: true };
-        assert_eq!(gpu.filterings, [Filtering::LINEAR, nearest], "a nearest image still minifies linearly");
+        assert_eq!(
+            cache.get(&mut gpu, &assets, &[], source).unwrap().0,
+            2,
+            "another filter is another texture"
+        );
+        let nearest = Filtering {
+            magnify: false,
+            minify: true,
+        };
+        assert_eq!(
+            gpu.filterings,
+            [Filtering::LINEAR, nearest],
+            "a nearest image still minifies linearly"
+        );
         assets.textures.get_mut(id(source)).unwrap().width = 2;
-        assert_eq!(cache.get(&mut gpu, &assets, &[], source), None, "not drawable: 4x4 texels for 2x4");
+        assert_eq!(
+            cache.get(&mut gpu, &assets, &[], source),
+            None,
+            "not drawable: 4x4 texels for 2x4"
+        );
         assert_eq!((&gpu.writes[..], &gpu.live[..]), (&[1, 1, 2][..], &[2][..]));
         assets.textures.remove(id(source));
         cache.end_frame();
@@ -407,15 +624,35 @@ mod tests {
         let (mut gpu, assets, mut cache) = (gpu(8), AssetStore::new(), TextureCache::default());
         let masks = [mask(10), mask(10), mask(12)];
         cache.begin_frame(&mut gpu, &assets);
-        let [a, b, c] = [0, 1, 2].map(|i| cache.get(&mut gpu, &assets, &masks, Source::Mask(i)).unwrap());
-        assert!(cache.get(&mut gpu, &assets, &masks, Source::Mask(masks.len() as u32)).is_none());
+        let [a, b, c] = [0, 1, 2].map(|i| {
+            cache
+                .get(&mut gpu, &assets, &masks, Source::Mask(i))
+                .unwrap()
+        });
+        assert!(
+            cache
+                .get(&mut gpu, &assets, &masks, Source::Mask(masks.len() as u32))
+                .is_none()
+        );
         assert_eq!((a.0, b.0, c.0), (1, 1, 2));
-        assert_eq!(a.1, Layout { width: 16, height: 16, image_width: 10, image_height: 10 });
+        assert_eq!(
+            a.1,
+            Layout {
+                width: 16,
+                height: 16,
+                image_width: 10,
+                image_height: 10
+            }
+        );
         cache.end_frame();
         cache.begin_frame(&mut gpu, &assets);
         cache.get(&mut gpu, &assets, &masks, Source::Mask(2));
         next_eviction(&mut cache, &mut gpu, &assets);
-        assert_eq!((gpu.writes, gpu.live), (vec![1, 2], vec![2]), "the mask last drawn on frame 0 is gone on frame 60");
+        assert_eq!(
+            (gpu.writes, gpu.live),
+            (vec![1, 2], vec![2]),
+            "the mask last drawn on frame 0 is gone on frame 60"
+        );
     }
 
     #[test]
@@ -424,16 +661,34 @@ mod tests {
         let masks = [mask(10)];
         let [first, second] = [image(&mut assets, 4), image(&mut assets, 4)];
         cache.begin_frame(&mut gpu, &assets);
-        assert_eq!(cache.get(&mut gpu, &assets, &masks, Source::Mask(0)).unwrap().0, 1);
-        assert_eq!(cache.get(&mut gpu, &assets, &masks, first), None, "the mask was drawn this frame");
+        assert_eq!(
+            cache
+                .get(&mut gpu, &assets, &masks, Source::Mask(0))
+                .unwrap()
+                .0,
+            1
+        );
+        assert_eq!(
+            cache.get(&mut gpu, &assets, &masks, first),
+            None,
+            "the mask was drawn this frame"
+        );
         cache.end_frame();
         cache.begin_frame(&mut gpu, &assets);
-        assert_eq!(cache.get(&mut gpu, &assets, &masks, first).unwrap().0, 2, "last frame's mask made room");
+        assert_eq!(
+            cache.get(&mut gpu, &assets, &masks, first).unwrap().0,
+            2,
+            "last frame's mask made room"
+        );
         let creates = gpu.creates;
         for _ in 0..3 {
             assert_eq!(cache.get(&mut gpu, &assets, &masks, second), None);
         }
-        assert_eq!(gpu.creates - creates, 2, "the first lookup tries, and again after evicting");
+        assert_eq!(
+            gpu.creates - creates,
+            2,
+            "the first lookup tries, and again after evicting"
+        );
         cache.end_frame();
         cache.begin_frame(&mut gpu, &assets);
         assert!(cache.get(&mut gpu, &assets, &masks, first).is_some());
@@ -449,19 +704,41 @@ mod tests {
     fn past_the_budget_the_texture_drawn_longest_ago_goes_first_and_uploads_again_when_drawn() {
         let (mut gpu, mut assets, mut cache) = (gpu(8), AssetStore::new(), TextureCache::default());
         cache.set_budget(2 * 8 * 8 * 4);
-        let [a, b, c] = [image(&mut assets, 4), image(&mut assets, 4), image(&mut assets, 4)];
+        let [a, b, c] = [
+            image(&mut assets, 4),
+            image(&mut assets, 4),
+            image(&mut assets, 4),
+        ];
         let frame = |cache: &mut TextureCache<u32>, gpu: &mut Fake, sources: &[Source]| {
             cache.begin_frame(gpu, &assets);
-            let drawn: Vec<u32> = sources.iter().map(|&s| cache.get(gpu, &assets, &[], s).unwrap().0).collect();
+            let drawn: Vec<u32> = sources
+                .iter()
+                .map(|&s| cache.get(gpu, &assets, &[], s).unwrap().0)
+                .collect();
             cache.end_frame();
             drawn
         };
         assert_eq!(frame(&mut cache, &mut gpu, &[a, b]), [1, 2]);
-        assert_eq!(frame(&mut cache, &mut gpu, &[b, c]), [2, 3], "a, idle for a frame, made room");
+        assert_eq!(
+            frame(&mut cache, &mut gpu, &[b, c]),
+            [2, 3],
+            "a, idle for a frame, made room"
+        );
         assert_eq!(gpu.live, [2, 3]);
-        assert_eq!(frame(&mut cache, &mut gpu, &[c, a]), [3, 4], "b went, not c, which this frame drew");
-        assert_eq!((&gpu.live[..], &gpu.writes[..]), (&[3, 4][..], &[1, 2, 3, 4][..]));
-        assert_eq!(frame(&mut cache, &mut gpu, &[a, b, c]).len(), 3, "a frame that needs more than the budget goes over");
+        assert_eq!(
+            frame(&mut cache, &mut gpu, &[c, a]),
+            [3, 4],
+            "b went, not c, which this frame drew"
+        );
+        assert_eq!(
+            (&gpu.live[..], &gpu.writes[..]),
+            (&[3, 4][..], &[1, 2, 3, 4][..])
+        );
+        assert_eq!(
+            frame(&mut cache, &mut gpu, &[a, b, c]).len(),
+            3,
+            "a frame that needs more than the budget goes over"
+        );
     }
 
     #[test]
@@ -474,16 +751,31 @@ mod tests {
         assert_eq!((tiles.columns(), tiles.rows()), (4, 4));
         assert_eq!(cache.tiles(&gpu, &assets, other), None);
         assert_eq!(cache.tiles(&gpu, &assets, Source::White), None);
-        let Source::Texture(id) = sheet else { unreachable!() };
+        let Source::Texture(id) = sheet else {
+            unreachable!()
+        };
         cache.begin_frame(&mut gpu, &assets);
-        assert_eq!([0, 5, 0].map(|tile| cache.tile(&mut gpu, &assets, id, tile).unwrap().0), [1, 2, 1]);
+        assert_eq!(
+            [0, 5, 0].map(|tile| cache.tile(&mut gpu, &assets, id, tile).unwrap().0),
+            [1, 2, 1]
+        );
         cache.end_frame();
         cache.begin_frame(&mut gpu, &assets);
         cache.tile(&mut gpu, &assets, id, 5);
         cache.tile(&mut gpu, &assets, id, 15);
-        assert!(cache.tile(&mut gpu, &assets, id, 9).is_some(), "over the budget, tile 0 drawn a frame ago makes room");
-        assert_eq!((&gpu.tiles_written[..], &gpu.live[..]), (&[0, 5, 15, 9][..], &[2, 3, 4][..]));
-        assert_eq!(gpu.filterings, [Filtering::LINEAR; 4], "the tiles of a linear sheet filter like the whole sheet");
+        assert!(
+            cache.tile(&mut gpu, &assets, id, 9).is_some(),
+            "over the budget, tile 0 drawn a frame ago makes room"
+        );
+        assert_eq!(
+            (&gpu.tiles_written[..], &gpu.live[..]),
+            (&[0, 5, 15, 9][..], &[2, 3, 4][..])
+        );
+        assert_eq!(
+            gpu.filterings,
+            [Filtering::LINEAR; 4],
+            "the tiles of a linear sheet filter like the whole sheet"
+        );
         assets.textures.remove(TextureId(id));
         next_eviction(&mut cache, &mut gpu, &assets);
         assert!(gpu.live.is_empty(), "every tile goes with its image");
@@ -491,7 +783,15 @@ mod tests {
 
     #[test]
     fn texels_that_cannot_be_had_free_the_texture_until_the_image_changes() {
-        let (mut gpu, mut assets, mut cache) = (Fake { capacity: 8, unreadable: true, ..Default::default() }, AssetStore::new(), TextureCache::default());
+        let (mut gpu, mut assets, mut cache) = (
+            Fake {
+                capacity: 8,
+                unreadable: true,
+                ..Default::default()
+            },
+            AssetStore::new(),
+            TextureCache::default(),
+        );
         let source = image(&mut assets, 4);
         cache.begin_frame(&mut gpu, &assets);
         assert_eq!(cache.get(&mut gpu, &assets, &[], source), None);

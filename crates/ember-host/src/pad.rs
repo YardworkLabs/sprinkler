@@ -24,8 +24,18 @@ pub struct Reading {
 
 impl Reading {
     pub fn new(layout: &'static Layout, buttons: u32, axes: &[f32]) -> Reading {
-        assert!(axes.len() == layout.axes.len() && axes.len() <= MAX_AXES, "{} reads {} axes, not {}", layout.name, layout.axes.len(), axes.len());
-        let mut reading = Reading { layout: Some(layout), buttons, axes: [0.0; MAX_AXES] };
+        assert!(
+            axes.len() == layout.axes.len() && axes.len() <= MAX_AXES,
+            "{} reads {} axes, not {}",
+            layout.name,
+            layout.axes.len(),
+            axes.len()
+        );
+        let mut reading = Reading {
+            layout: Some(layout),
+            buttons,
+            axes: [0.0; MAX_AXES],
+        };
         reading.axes[..axes.len()].copy_from_slice(axes);
         reading
     }
@@ -45,7 +55,9 @@ pub struct Pads<const N: usize> {
 
 impl<const N: usize> Default for Pads<N> {
     fn default() -> Self {
-        Pads { previous: [Reading::default(); N] }
+        Pads {
+            previous: [Reading::default(); N],
+        }
     }
 }
 
@@ -58,20 +70,38 @@ impl<const N: usize> Pads<N> {
                 }
                 if let Some(layout) = pad.layout {
                     let name = layout.name.into();
-                    push(Event::GamepadConnected { device, name, rumble: false, capabilities: layout.capabilities, vendor_id: layout.vendor_id, product_id: layout.product_id });
+                    push(Event::GamepadConnected {
+                        device,
+                        name,
+                        rumble: false,
+                        capabilities: layout.capabilities,
+                        vendor_id: layout.vendor_id,
+                        product_id: layout.product_id,
+                    });
                 }
-                *before = Reading { layout: pad.layout, ..Reading::default() };
+                *before = Reading {
+                    layout: pad.layout,
+                    ..Reading::default()
+                };
             }
             let Some(layout) = pad.layout else { continue };
             let changed = before.buttons ^ pad.buttons;
             for &(bit, button) in layout.buttons {
                 if changed & bit != 0 {
-                    push(Event::GamepadButton { device, button, pressed: pad.buttons & bit != 0 });
+                    push(Event::GamepadButton {
+                        device,
+                        button,
+                        pressed: pad.buttons & bit != 0,
+                    });
                 }
             }
             for ((&axis, &value), &was) in layout.axes.iter().zip(&pad.axes).zip(&before.axes) {
                 if value != was {
-                    push(Event::GamepadAxis { device, axis, value });
+                    push(Event::GamepadAxis {
+                        device,
+                        axis,
+                        value,
+                    });
                 }
             }
             *before = *pad;
@@ -87,9 +117,21 @@ pub struct Touch {
 impl Touch {
     pub fn events(&mut self, id: u64, now: Option<Vec2>, mut push: impl FnMut(Event)) {
         match (std::mem::replace(&mut self.at, now), now) {
-            (None, Some(position)) => push(Event::Touch { id, phase: TouchPhase::Started, position }),
-            (Some(was), Some(position)) if was != position => push(Event::Touch { id, phase: TouchPhase::Moved, position }),
-            (Some(position), None) => push(Event::Touch { id, phase: TouchPhase::Ended, position }),
+            (None, Some(position)) => push(Event::Touch {
+                id,
+                phase: TouchPhase::Started,
+                position,
+            }),
+            (Some(was), Some(position)) if was != position => push(Event::Touch {
+                id,
+                phase: TouchPhase::Moved,
+                position,
+            }),
+            (Some(position), None) => push(Event::Touch {
+                id,
+                phase: TouchPhase::Ended,
+                position,
+            }),
             _ => {}
         }
     }
@@ -104,7 +146,11 @@ impl Fingers {
     pub fn events(&mut self, now: &[(u64, Vec2)], mut push: impl FnMut(Event)) {
         for &(id, position) in &self.down {
             if !now.iter().any(|&(other, _)| other == id) {
-                push(Event::Touch { id, phase: TouchPhase::Ended, position });
+                push(Event::Touch {
+                    id,
+                    phase: TouchPhase::Ended,
+                    position,
+                });
             }
         }
         for &(id, position) in now {
@@ -113,7 +159,11 @@ impl Fingers {
                 Some(&(_, was)) if was != position => TouchPhase::Moved,
                 Some(_) => continue,
             };
-            push(Event::Touch { id, phase, position });
+            push(Event::Touch {
+                id,
+                phase,
+                position,
+            });
         }
         self.down.clear();
         self.down.extend_from_slice(now);

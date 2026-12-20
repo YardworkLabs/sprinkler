@@ -24,7 +24,11 @@ mod port {
             if port < 0 {
                 return Err(format!("no output port ({port:#x})"));
             }
-            Ok(Port { port, ring: Ring::new(FRAMES as usize), late: 0 })
+            Ok(Port {
+                port,
+                ring: Ring::new(FRAMES as usize),
+                late: 0,
+            })
         }
     }
 
@@ -49,14 +53,21 @@ mod port {
             // until the port has taken them.
             let result = unsafe { sys::ev_audio_output(self.port, self.ring.last_buffer()) };
             if result < 0 {
-                log::error!("audio: the output port failed ({result:#x}), so the game is silent from here");
+                log::error!(
+                    "audio: the output port failed ({result:#x}), so the game is silent from here"
+                );
             }
             result >= 0
         }
 
         fn finish(&mut self) -> String {
             let (size, used) = sys::stack_use();
-            format!(", {} handed over late; stack {} of {} KiB used", self.late, used / 1024, size / 1024)
+            format!(
+                ", {} handed over late; stack {} of {} KiB used",
+                self.late,
+                used / 1024,
+                size / 1024
+            )
         }
     }
 

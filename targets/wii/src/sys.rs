@@ -92,7 +92,13 @@ unsafe extern "C" {
     pub fn ewii_texture_written(tex: *const Texture);
     pub fn ewii_frame_begin();
     pub fn ewii_state(state: *const State);
-    pub fn ewii_draw(tex: *const Texture, read: i32, plane: i32, vertices: *const Vertex, quads: u32);
+    pub fn ewii_draw(
+        tex: *const Texture,
+        read: i32,
+        plane: i32,
+        vertices: *const Vertex,
+        quads: u32,
+    );
     pub fn ewii_frame_end();
     pub fn ewii_present();
     pub fn ewii_pads(out: *mut [Pad; 8]);
@@ -172,7 +178,8 @@ pub mod r3d {
         pub far: u8,
     }
 
-    const _: () = assert!(size_of::<Light>() == 52 && size_of::<Scene>() == 144 && size_of::<Draw>() == 200);
+    const _: () =
+        assert!(size_of::<Light>() == 52 && size_of::<Scene>() == 144 && size_of::<Draw>() == 200);
 
     pub const BLEND_OPAQUE: u8 = 0;
     pub const BLEND_ALPHA: u8 = 1;

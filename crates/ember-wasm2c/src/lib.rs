@@ -15,14 +15,23 @@ include!("imports.g.rs");
 #[macro_export]
 macro_rules! link {
     () => {
-        #[allow(unused_imports, unused_variables, clippy::too_many_arguments, clippy::unnecessary_cast)]
+        #[allow(
+            unused_imports,
+            unused_variables,
+            clippy::too_many_arguments,
+            clippy::unnecessary_cast
+        )]
         mod ember_wasm2c_link {
             use $crate::abi::*;
             use $crate::rt::*;
             use $crate::{HOST_API, Memory};
 
             #[unsafe(export_name = "w2c_ember0x2Dhost_registerScratch")]
-            extern "C" fn register_scratch_import(_: *mut ::core::ffi::c_void, addr: u32, len: i32) {
+            extern "C" fn register_scratch_import(
+                _: *mut ::core::ffi::c_void,
+                addr: u32,
+                len: i32,
+            ) {
                 register_scratch(addr, len);
             }
 

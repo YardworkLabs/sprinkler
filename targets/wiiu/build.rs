@@ -15,12 +15,21 @@ fn main() {
     };
     let out = PathBuf::from(std::env::var_os("OUT_DIR").unwrap());
     let wut = devkitpro.join("wut");
-    println!("cargo::rustc-link-arg=-specs={}", wut.join("share/wut.specs").display());
+    println!(
+        "cargo::rustc-link-arg=-specs={}",
+        wut.join("share/wut.specs").display()
+    );
     println!("cargo::rustc-link-arg=-L{}", wut.join("lib").display());
-    let pack = match std::env::var_os("EMBER_WIIU_PACK").filter(|p| !p.is_empty()).map(PathBuf::from) {
+    let pack = match std::env::var_os("EMBER_WIIU_PACK")
+        .filter(|p| !p.is_empty())
+        .map(PathBuf::from)
+    {
         Some(pack) if pack.is_absolute() && pack.is_file() => pack,
         Some(pack) => {
-            println!("cargo::error=EMBER_WIIU_PACK={} is not an absolute path to a pack file", pack.display());
+            println!(
+                "cargo::error=EMBER_WIIU_PACK={} is not an absolute path to a pack file",
+                pack.display()
+            );
             return;
         }
         None => {
@@ -33,7 +42,9 @@ fn main() {
     };
     println!("cargo::rerun-if-changed={}", pack.display());
     println!("cargo::rustc-env=EMBER_WIIU_PACK_FILE={}", pack.display());
-    let bin = std::env::var_os("DEVKITPPC").map_or_else(|| devkitpro.join("devkitPPC"), PathBuf::from).join("bin");
+    let bin = std::env::var_os("DEVKITPPC")
+        .map_or_else(|| devkitpro.join("devkitPPC"), PathBuf::from)
+        .join("bin");
     let build = |file: &str| {
         let mut build = cc::Build::new();
         build
@@ -42,7 +53,14 @@ fn main() {
             .ranlib(bin.join("powerpc-eabi-ranlib"))
             .file(file)
             .include(wut.join("include"))
-            .flags(["-mcpu=750", "-meabi", "-mhard-float", "-O2", "-ffunction-sections", "-fdata-sections"])
+            .flags([
+                "-mcpu=750",
+                "-meabi",
+                "-mhard-float",
+                "-O2",
+                "-ffunction-sections",
+                "-fdata-sections",
+            ])
             .define("ESPRESSO", None)
             .define("__WIIU__", None)
             .define("__WUT__", None)
@@ -51,12 +69,16 @@ fn main() {
         build
     };
     let mut shim = build("shim/wiiu.c");
-    shim.file("shim/gx2.c").file("shim/input.c").file("shim/audio.c");
+    shim.file("shim/gx2.c")
+        .file("shim/input.c")
+        .file("shim/audio.c");
     if std::env::var_os("CARGO_FEATURE_RENDER3D").is_some() {
         shim.file("shim/render3d.c");
     }
     shim.compile("emberwiiu");
-    build("shim/std.c").cargo_metadata(false).compile("emberwiiu_std");
+    build("shim/std.c")
+        .cargo_metadata(false)
+        .compile("emberwiiu_std");
     println!("cargo::rustc-link-search=native={}", out.display());
     println!("cargo::rustc-link-lib=static:+whole-archive=emberwiiu_std");
     let wrapped = [
@@ -82,7 +104,10 @@ fn main() {
 
 fn rerun_if_any_changed(dir: &Path) {
     println!("cargo::rerun-if-changed={}", dir.display());
-    let mut entries: Vec<PathBuf> = std::fs::read_dir(dir).unwrap().map(|e| e.unwrap().path()).collect();
+    let mut entries: Vec<PathBuf> = std::fs::read_dir(dir)
+        .unwrap()
+        .map(|e| e.unwrap().path())
+        .collect();
     entries.sort();
     for path in entries {
         if path.is_dir() {

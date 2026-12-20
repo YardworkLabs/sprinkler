@@ -37,13 +37,37 @@ unsafe extern "C" {
     fn ewiiu_gfx_size(width: *mut u32, height: *mut u32);
     fn ewiiu_gfx_shutdown();
     pub fn ewiiu_draw_init() -> bool;
-    pub fn ewiiu_texture_new(width: u32, height: u32, format: i32, linear: i32) -> *mut EwiiuTexture;
+    pub fn ewiiu_texture_new(
+        width: u32,
+        height: u32,
+        format: i32,
+        linear: i32,
+    ) -> *mut EwiiuTexture;
     pub fn ewiiu_texture_free(texture: *mut EwiiuTexture);
-    pub fn ewiiu_texture_write(texture: *mut EwiiuTexture, x: u32, y: u32, width: u32, height: u32, src: *const u8, stride: u32);
+    pub fn ewiiu_texture_write(
+        texture: *mut EwiiuTexture,
+        x: u32,
+        y: u32,
+        width: u32,
+        height: u32,
+        src: *const u8,
+        stride: u32,
+    );
     pub fn ewiiu_frame_begin(clear: u32) -> u32;
     pub fn ewiiu_state(state: *const State);
-    pub fn ewiiu_draw(texture: *const EwiiuTexture, read: i32, plane: i32, vertices: *const Vertex, quads: u32) -> bool;
-    pub fn ewiiu_frame_end(dump: *mut *const u8, width: *mut u32, height: *mut u32, pitch: *mut u32);
+    pub fn ewiiu_draw(
+        texture: *const EwiiuTexture,
+        read: i32,
+        plane: i32,
+        vertices: *const Vertex,
+        quads: u32,
+    ) -> bool;
+    pub fn ewiiu_frame_end(
+        dump: *mut *const u8,
+        width: *mut u32,
+        height: *mut u32,
+        pitch: *mut u32,
+    );
 }
 
 #[cfg(feature = "render3d")]
@@ -244,7 +268,14 @@ pub fn audio_position() -> u32 {
 pub fn audio_write(at: u64, left: &[i16], right: &[i16]) {
     let frames = left.len().min(right.len());
     // SAFETY: after audio_open, before audio_close; both runs hold `frames` samples.
-    unsafe { ewiiu_audio_write((at % u64::from(crate::audio::RING)) as u32, left.as_ptr(), right.as_ptr(), frames as u32) }
+    unsafe {
+        ewiiu_audio_write(
+            (at % u64::from(crate::audio::RING)) as u32,
+            left.as_ptr(),
+            right.as_ptr(),
+            frames as u32,
+        )
+    }
 }
 
 pub fn audio_close() {

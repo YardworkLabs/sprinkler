@@ -51,8 +51,15 @@ unsafe fn texels<'a>(tex: *mut EpTexture) -> &'a mut [u8] {
     // of its format.
     unsafe {
         let t = &*tex;
-        let texel = if i32::from(t.format) == sys::FORMAT_A8 { 1 } else { 4 };
-        std::slice::from_raw_parts_mut(t.data.cast::<u8>(), usize::from(t.width) * usize::from(t.height) * texel)
+        let texel = if i32::from(t.format) == sys::FORMAT_A8 {
+            1
+        } else {
+            4
+        };
+        std::slice::from_raw_parts_mut(
+            t.data.cast::<u8>(),
+            usize::from(t.width) * usize::from(t.height) * texel,
+        )
     }
 }
 
@@ -61,7 +68,15 @@ impl Gpu for Ge {
     const SIDES: RangeInclusive<u32> = texture::MIN_SIZE..=texture::MAX_SIZE;
 
     fn create(&mut self, layout: Layout, format: Format, linear: bool) -> Option<*mut EpTexture> {
-        new_texture(layout, if format == Format::A8 { sys::FORMAT_A8 } else { sys::FORMAT_RGBA8 }, linear)
+        new_texture(
+            layout,
+            if format == Format::A8 {
+                sys::FORMAT_A8
+            } else {
+                sys::FORMAT_RGBA8
+            },
+            linear,
+        )
     }
 
     fn free(&mut self, tex: *mut EpTexture) {
@@ -85,7 +100,14 @@ impl Gpu for Ge {
         unsafe { sys::ep_texture_written(tex) };
     }
 
-    fn write_glyphs(&mut self, tex: *mut EpTexture, layout: Layout, pixels: &[u8], size: u32, region: [u32; 4]) {
+    fn write_glyphs(
+        &mut self,
+        tex: *mut EpTexture,
+        layout: Layout,
+        pixels: &[u8],
+        size: u32,
+        region: [u32; 4],
+    ) {
         // SAFETY: a live texture, not read by the GE, which finished the last frame in ep_frame_end.
         texture::glyphs(pixels, size, region, layout, unsafe { texels(tex) });
         // SAFETY: a live texture from ep_texture_new.
@@ -123,7 +145,8 @@ impl Renderer {
         let mut frame = std::mem::take(&mut self.frame);
         draw::collect(engine, target, &mut frame);
         #[cfg(feature = "render3d")]
-        let clear = crate::render3d::clear_color(engine).unwrap_or_else(|| rgba32(engine.clear_color));
+        let clear =
+            crate::render3d::clear_color(engine).unwrap_or_else(|| rgba32(engine.clear_color));
         #[cfg(not(feature = "render3d"))]
         let clear = rgba32(engine.clear_color);
         // SAFETY: closed by ep_frame_end below.
@@ -141,7 +164,10 @@ impl Renderer {
         'draw: for (batch, quads) in frame.batches() {
             let tex = match batch.source {
                 Source::White => None,
-                source => match self.cache.get(&mut self.ge, &engine.assets, &frame.masks, source) {
+                source => match self
+                    .cache
+                    .get(&mut self.ge, &engine.assets, &frame.masks, source)
+                {
                     Some(tex) => Some(tex),
                     None => continue,
                 },
@@ -159,13 +185,21 @@ impl Renderer {
                         Some(copy) => quads.iter().all(|q| {
                             let vertices = quad::vertices(q, layout);
                             console::adjust_passes(adjust, q.colors).all(|pass| {
-                                set_state(&mut current, State { blend: pass.blend, ..state });
+                                set_state(
+                                    &mut current,
+                                    State {
+                                        blend: pass.blend,
+                                        ..state
+                                    },
+                                );
                                 draw_pass(tex, copy, pass, vertices)
                             })
                         }),
                         None => {
                             if !std::mem::replace(&mut self.warned_copy, true) {
-                                log::warn!("out of memory for a colour-adjusted texture's premultiplied copy: its sprites are not drawn until it fits");
+                                log::warn!(
+                                    "out of memory for a colour-adjusted texture's premultiplied copy: its sprites are not drawn until it fits"
+                                );
                             }
                             true
                         }
@@ -188,7 +222,9 @@ impl Renderer {
             };
             if !drawn {
                 if !std::mem::replace(&mut self.warned_full, true) {
-                    log::warn!("more quads than the frame's display list holds: the rest of the frame is not drawn");
+                    log::warn!(
+                        "more quads than the frame's display list holds: the rest of the frame is not drawn"
+                    );
                 }
                 break 'draw;
             }
@@ -203,7 +239,10 @@ impl Renderer {
 fn fit_atlas(atlas: &mut GlyphAtlas) {
     let config = atlas.config();
     if config.page_size > texture::MAX_SIZE {
-        *atlas = GlyphAtlas::new(AtlasConfig { page_size: texture::MAX_SIZE, ..config });
+        *atlas = GlyphAtlas::new(AtlasConfig {
+            page_size: texture::MAX_SIZE,
+            ..config
+        });
     }
 }
 
@@ -217,10 +256,23 @@ fn set_state(current: &mut Option<State>, state: State) {
 
 fn draw_vertices(tex: *mut EpTexture, read: i32, plane: Option<u8>, vertices: &[Vertex]) -> bool {
     // SAFETY: `tex` is a live texture or null, and the vertices live for the call, which copies them.
-    unsafe { sys::ep_draw(tex, read, plane.map_or(0, i32::from), vertices.as_ptr(), (vertices.len() / 4) as u32) != 0 }
+    unsafe {
+        sys::ep_draw(
+            tex,
+            read,
+            plane.map_or(0, i32::from),
+            vertices.as_ptr(),
+            (vertices.len() / 4) as u32,
+        ) != 0
+    }
 }
 
-fn draw_pass(tex: *mut EpTexture, copy: *mut EpTexture, pass: Pass, mut vertices: [Vertex; 4]) -> bool {
+fn draw_pass(
+    tex: *mut EpTexture,
+    copy: *mut EpTexture,
+    pass: Pass,
+    mut vertices: [Vertex; 4],
+) -> bool {
     for (vertex, color) in vertices.iter_mut().zip(pass.colors) {
         vertex.color = color;
     }
@@ -251,7 +303,10 @@ fn new_texture(layout: Layout, format: i32, linear: bool) -> Option<*mut EpTextu
     if !Ge::SIDES.contains(&layout.width) || !Ge::SIDES.contains(&layout.height) {
         return None;
     }
-    let (width, height) = (u16::try_from(layout.width).ok()?, u16::try_from(layout.height).ok()?);
+    let (width, height) = (
+        u16::try_from(layout.width).ok()?,
+        u16::try_from(layout.height).ok()?,
+    );
     // SAFETY: allocates a texture whose sides ep_texture_new checks.
     let tex = unsafe { sys::ep_texture_new(width, height, format, i32::from(linear)) };
     (!tex.is_null()).then_some(tex)

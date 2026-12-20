@@ -39,7 +39,14 @@ impl Host for Psp {
         let mut raw = sys::Input::default();
         // SAFETY: fills `raw`.
         unsafe { sys::ep_input(&mut raw) };
-        self.controls.events(&Pad { buttons: raw.buttons, stick: [raw.lx, raw.ly] }.reading(), push);
+        self.controls.events(
+            &Pad {
+                buttons: raw.buttons,
+                stick: [raw.lx, raw.ly],
+            }
+            .reading(),
+            push,
+        );
     }
 
     fn render(&mut self, engine: &mut Engine, _: &FrameInfo) -> GameResult {
@@ -82,8 +89,13 @@ pub fn run() -> i32 {
         log::error!("start-up failed (step {step})");
         return 1;
     }
-    let mut host = Psp { renderer: Renderer::new(), controls: Controls::default() };
-    let exit = ember_host::run(&mut host, || Ok(ScriptModule::load_linked(ember_script::linked_exports())?));
+    let mut host = Psp {
+        renderer: Renderer::new(),
+        controls: Controls::default(),
+    };
+    let exit = ember_host::run(&mut host, || {
+        Ok(ScriptModule::load_linked(ember_script::linked_exports())?)
+    });
     drop(host);
     // SAFETY: the game has ended and the renderer is gone, so nothing draws any more.
     unsafe { sys::ep_exit() };

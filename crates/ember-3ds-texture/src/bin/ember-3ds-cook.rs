@@ -67,7 +67,20 @@ struct Options {
 
 impl Default for Options {
     fn default() -> Self {
-        Options { indexed: false, indexed_limit: usize::MAX, pages: Vec::new(), raw: false, animations: Vec::new(), max_side: 1024, scale: 1.0, scales: Vec::new(), snap: 0.0, nearest: false, tile: Vec::new(), tile_side: 128 }
+        Options {
+            indexed: false,
+            indexed_limit: usize::MAX,
+            pages: Vec::new(),
+            raw: false,
+            animations: Vec::new(),
+            max_side: 1024,
+            scale: 1.0,
+            scales: Vec::new(),
+            snap: 0.0,
+            nearest: false,
+            tile: Vec::new(),
+            tile_side: 128,
+        }
     }
 }
 
@@ -87,7 +100,12 @@ fn main() -> ExitCode {
         let value = |args: &mut dyn Iterator<Item = String>| args.next().unwrap_or_default();
         match arg.as_str() {
             "--indexed-limit" => {
-                let Some(limit) = value(&mut args).parse::<usize>().ok().and_then(|n| n.checked_mul(1024)).filter(|n| *n > 0) else {
+                let Some(limit) = value(&mut args)
+                    .parse::<usize>()
+                    .ok()
+                    .and_then(|n| n.checked_mul(1024))
+                    .filter(|n| *n > 0)
+                else {
                     return usage("--indexed-limit takes a positive number of KiB");
                 };
                 options.indexed_limit = limit;
@@ -100,7 +118,9 @@ fn main() -> ExitCode {
             "--scale" => {
                 let value = value(&mut args);
                 match value.rsplit_once('=') {
-                    Some((glob, scale)) => options.scales.push((glob.into(), scale.parse().unwrap_or(0.0))),
+                    Some((glob, scale)) => options
+                        .scales
+                        .push((glob.into(), scale.parse().unwrap_or(0.0))),
                     None => options.scale = value.parse().unwrap_or(0.0),
                 }
             }
@@ -120,11 +140,16 @@ fn main() -> ExitCode {
             _ => return usage(&format!("unknown argument '{arg}'")),
         }
     }
-    let Some(root) = root else { return usage("no DIR") };
+    let Some(root) = root else {
+        return usage("no DIR");
+    };
     if !(8..=1024).contains(&options.max_side) {
         return usage("--max-side takes 8 to 1024");
     }
-    if !std::iter::once(options.scale).chain(options.scales.iter().map(|(_, s)| *s)).all(|s| s > 0.0 && s <= 1.0) {
+    if !std::iter::once(options.scale)
+        .chain(options.scales.iter().map(|(_, s)| *s))
+        .all(|s| s > 0.0 && s <= 1.0)
+    {
         return usage("--scale takes a number above 0, up to 1");
     }
     if !(0.0..=1.0).contains(&options.snap) {
@@ -133,7 +158,14 @@ fn main() -> ExitCode {
     if !((8..=1024).contains(&options.tile_side) && options.tile_side.is_power_of_two()) {
         return usage("--tile-side takes a power of two from 8 to 1024");
     }
-    if options.scales.iter().map(|(glob, _)| glob).chain(options.tile.iter().map(|(glob, _)| glob)).chain(&options.pages).any(String::is_empty) {
+    if options
+        .scales
+        .iter()
+        .map(|(glob, _)| glob)
+        .chain(options.tile.iter().map(|(glob, _)| glob))
+        .chain(&options.pages)
+        .any(String::is_empty)
+    {
         return usage("--scale GLOB=F, --full, --page and --tile take a path pattern");
     }
     for path in &options.animations {
@@ -190,7 +222,11 @@ fn main() -> ExitCode {
         started.elapsed().as_secs_f64(),
         mib(totals.source),
         mib(totals.cooked),
-        if totals.failed > 0 { format!(", {} left as they are", totals.failed) } else { String::new() }
+        if totals.failed > 0 {
+            format!(", {} left as they are", totals.failed)
+        } else {
+            String::new()
+        }
     );
     ExitCode::SUCCESS
 }
@@ -205,7 +241,11 @@ fn images(dir: &Path, out: &mut Vec<PathBuf>) -> std::io::Result<()> {
         let path = entry?.path();
         if path.is_dir() {
             images(&path, out)?;
-        } else if path.extension().and_then(|e| e.to_str()).is_some_and(|e| ["png", "jpg", "jpeg", "webp"].iter().any(|x| e.eq_ignore_ascii_case(x))) {
+        } else if path.extension().and_then(|e| e.to_str()).is_some_and(|e| {
+            ["png", "jpg", "jpeg", "webp"]
+                .iter()
+                .any(|x| e.eq_ignore_ascii_case(x))
+        }) {
             out.push(path);
         }
     }
@@ -217,18 +257,30 @@ fn cook(root: &Path, path: &Path, options: &Options) -> Result<Option<(usize, us
     if bytes.starts_with(&MAGIC) {
         return Ok(None);
     }
-    let source = image::load_from_memory(&bytes).map_err(|e| e.to_string())?.into_rgba8();
+    let source = image::load_from_memory(&bytes)
+        .map_err(|e| e.to_string())?
+        .into_rgba8();
     let (width, height) = source.dimensions();
     let format = Format::for_alpha(source.pixels().map(|p| p[3]));
     let relative = path.strip_prefix(root).map_err(|e| e.to_string())?;
-    let relative = relative.components().map(|c| c.as_os_str().to_string_lossy()).collect::<Vec<_>>().join("/");
+    let relative = relative
+        .components()
+        .map(|c| c.as_os_str().to_string_lossy())
+        .collect::<Vec<_>>()
+        .join("/");
     let scale = scale_of(options, &relative);
-    let tile = options.tile.iter().find(|(glob, _)| matches(glob, &relative)).map(|&(_, side)| side.unwrap_or((options.tile_side, options.tile_side)));
+    let tile = options
+        .tile
+        .iter()
+        .find(|(glob, _)| matches(glob, &relative))
+        .map(|&(_, side)| side.unwrap_or((options.tile_side, options.tile_side)));
     let page = options.pages.iter().any(|glob| matches(glob, &relative));
     let tiled = page || tile.is_some();
     let (image_width, image_height) = fit(width, height, scale, tiled, options);
     if !tiled && (f64::from(width.max(height)) * scale).round() > f64::from(options.max_side) {
-        eprintln!("ember-3ds-cook: {relative}: {width}x{height} at {scale} shrinks to {image_width}x{image_height} to fit one texture (--tile cuts it instead)");
+        eprintln!(
+            "ember-3ds-cook: {relative}: {width}x{height} at {scale} shrinks to {image_width}x{image_height} to fit one texture (--tile cuts it instead)"
+        );
     }
     if image_width > u32::from(u16::MAX) || image_height > u32::from(u16::MAX) {
         return Err(format!("{image_width}x{image_height} is too large to tile"));
@@ -260,20 +312,39 @@ fn cook(root: &Path, path: &Path, options: &Options) -> Result<Option<(usize, us
     let header_bytes = header.to_bytes()?;
     let mut out = vec![0; header.texel_bytes()];
     let (columns, rows) = header.tiles();
-    let (tile_width, tile_height) = (u32::from(header.texture_width), u32::from(header.texture_height));
+    let (tile_width, tile_height) = (
+        u32::from(header.texture_width),
+        u32::from(header.texture_height),
+    );
     let tile_texels = (tile_width * tile_height) as usize;
-    for (tile, (row, column)) in (0..rows).flat_map(|row| (0..columns).map(move |column| (row, column))).enumerate() {
+    for (tile, (row, column)) in (0..rows)
+        .flat_map(|row| (0..columns).map(move |column| (row, column)))
+        .enumerate()
+    {
         for y in 0..tile_height {
             for x in 0..tile_width {
-                let texel = image.get_pixel((column * tile_width + x).min(image_width - 1), (row * tile_height + y).min(image_height - 1)).0;
-                format.put(&mut out, tile * tile_texels + tiled_index(x, y, tile_width), texel);
+                let texel = image
+                    .get_pixel(
+                        (column * tile_width + x).min(image_width - 1),
+                        (row * tile_height + y).min(image_height - 1),
+                    )
+                    .0;
+                format.put(
+                    &mut out,
+                    tile * tile_texels + tiled_index(x, y, tile_width),
+                    texel,
+                );
             }
         }
     }
     let mut texel_path = path.as_os_str().to_owned();
     texel_path.push(TEXELS_SUFFIX);
     let indexed = options.indexed && header.tile_bytes() <= options.indexed_limit;
-    let packed = if options.raw { None } else { blocks::pack_texture(&out, indexed).map_err(|e| e.to_string())? };
+    let packed = if options.raw {
+        None
+    } else {
+        blocks::pack_texture(&out, indexed).map_err(|e| e.to_string())?
+    };
     let out = packed.as_deref().unwrap_or(&out);
     std::fs::write(&texel_path, out).map_err(|e| e.to_string())?;
     std::fs::write(path, header_bytes).map_err(|e| e.to_string())?;
@@ -284,39 +355,60 @@ fn fit(width: u32, height: u32, scale: f64, tiled: bool, options: &Options) -> (
     let scaled = |n: u32| ((f64::from(n) * scale).round() as u32).max(1);
     let (width, height) = (scaled(width), scaled(height));
     let long = u64::from(width.max(height));
-    if (tiled && long > u64::from(options.max_side)) || (scale >= 1.0 && long <= u64::from(options.max_side)) {
+    if (tiled && long > u64::from(options.max_side))
+        || (scale >= 1.0 && long <= u64::from(options.max_side))
+    {
         return (width, height);
     }
     let (width, height) = if long <= u64::from(options.max_side) {
         (width, height)
     } else {
-        let fit = |n: u32| ((u64::from(n) * u64::from(options.max_side) + long / 2) / long).max(1) as u32;
+        let fit =
+            |n: u32| ((u64::from(n) * u64::from(options.max_side) + long / 2) / long).max(1) as u32;
         (fit(width), fit(height))
     };
     let snap = |n: u32| {
         let below = 1 << n.ilog2();
-        if below >= 8 && f64::from(n) <= f64::from(below) * (1.0 + options.snap) { below } else { n }
+        if below >= 8 && f64::from(n) <= f64::from(below) * (1.0 + options.snap) {
+            below
+        } else {
+            n
+        }
     };
     (snap(width), snap(height))
 }
 
 fn tile(value: &str) -> Option<(String, Option<(u32, u32)>)> {
-    let Some((glob, size)) = value.rsplit_once('=') else { return Some((value.into(), None)) };
+    let Some((glob, size)) = value.rsplit_once('=') else {
+        return Some((value.into(), None));
+    };
     let (width, height) = size.split_once('x').unwrap_or((size, size));
-    let side = |n: &str| n.parse::<u32>().ok().filter(|n| (8..=1024).contains(n) && n.is_power_of_two());
+    let side = |n: &str| {
+        n.parse::<u32>()
+            .ok()
+            .filter(|n| (8..=1024).contains(n) && n.is_power_of_two())
+    };
     Some((glob.into(), Some((side(width)?, side(height)?))))
 }
 
 fn scale_of(options: &Options, path: &str) -> f64 {
-    options.scales.iter().find(|(glob, _)| matches(glob, path)).map_or(options.scale, |&(_, scale)| scale)
+    options
+        .scales
+        .iter()
+        .find(|(glob, _)| matches(glob, path))
+        .map_or(options.scale, |&(_, scale)| scale)
 }
 
 fn matches(glob: &str, path: &str) -> bool {
     let mut parts = glob.split('*');
     let first = parts.next().unwrap_or_default();
-    let Some(mut rest) = path.strip_prefix(first) else { return false };
+    let Some(mut rest) = path.strip_prefix(first) else {
+        return false;
+    };
     let mut parts: Vec<&str> = parts.collect();
-    let Some(last) = parts.pop() else { return rest.is_empty() };
+    let Some(last) = parts.pop() else {
+        return rest.is_empty();
+    };
     for part in parts {
         match rest.find(part) {
             Some(at) => rest = &rest[at + part.len()..],
@@ -327,14 +419,19 @@ fn matches(glob: &str, path: &str) -> bool {
 }
 
 fn shrink(image: &RgbaImage, width: u32, height: u32) -> RgbaImage {
-    let premultiplied: ImageBuffer<Rgba<u16>, Vec<u16>> = ImageBuffer::from_fn(image.width(), image.height(), |x, y| {
-        let [r, g, b, a] = image.get_pixel(x, y).0.map(u16::from);
-        Rgba([r * a, g * a, b * a, a * 257])
-    });
+    let premultiplied: ImageBuffer<Rgba<u16>, Vec<u16>> =
+        ImageBuffer::from_fn(image.width(), image.height(), |x, y| {
+            let [r, g, b, a] = image.get_pixel(x, y).0.map(u16::from);
+            Rgba([r * a, g * a, b * a, a * 257])
+        });
     let small = imageops::resize(&premultiplied, width, height, FilterType::Triangle);
     RgbaImage::from_fn(width, height, |x, y| {
         let [r, g, b, a] = small.get_pixel(x, y).0.map(u32::from);
-        let colour = |c: u32| (c * 257 + a / 2).checked_div(a).map_or(0, |c| c.min(255) as u8);
+        let colour = |c: u32| {
+            (c * 257 + a / 2)
+                .checked_div(a)
+                .map_or(0, |c| c.min(255) as u8)
+        };
         Rgba([colour(r), colour(g), colour(b), ((a + 128) / 257) as u8])
     })
 }
@@ -345,32 +442,68 @@ mod tests {
 
     #[test]
     fn images_scale_then_shrink_to_fit_keeping_their_aspect() {
-        let fit = |width, height, scale, max_side, snap| fit(width, height, scale, false, &Options { max_side, snap, ..Options::default() });
+        let fit = |width, height, scale, max_side, snap| {
+            fit(
+                width,
+                height,
+                scale,
+                false,
+                &Options {
+                    max_side,
+                    snap,
+                    ..Options::default()
+                },
+            )
+        };
         assert_eq!(fit(4096, 3797, 1.0, 1024, 0.0), (1024, 949));
         assert_eq!(fit(4096, 3797, 0.25, 1024, 0.0), (1024, 949));
         assert_eq!(fit(1000, 600, 0.5, 1024, 0.0), (500, 300));
         assert_eq!(fit(3000, 1, 1.0, 512, 0.0), (512, 1));
         assert_eq!(fit(3, 3, 0.1, 1024, 0.0), (1, 1));
-        assert_eq!(fit(2048, 1110, 1.0, 1024, 0.1), (1024, 512), "555 is within 10% of 512");
-        assert_eq!(fit(1536, 1280, 0.5, 1024, 0.25), (768, 512), "640 is within 25% of 512, 768 is not");
+        assert_eq!(
+            fit(2048, 1110, 1.0, 1024, 0.1),
+            (1024, 512),
+            "555 is within 10% of 512"
+        );
+        assert_eq!(
+            fit(1536, 1280, 0.5, 1024, 0.25),
+            (768, 512),
+            "640 is within 25% of 512, 768 is not"
+        );
         assert_eq!(fit(18, 8, 0.5, 1024, 0.5), (8, 4), "no side snaps below 8");
-        assert_eq!(fit(600, 300, 1.0, 1024, 0.25), (600, 300), "at its source size an image keeps its texels");
+        assert_eq!(
+            fit(600, 300, 1.0, 1024, 0.25),
+            (600, 300),
+            "at its source size an image keeps its texels"
+        );
         assert_eq!(fit(1200, 600, 0.5, 1024, 0.25), (512, 256));
     }
 
     #[test]
     fn the_first_scale_whose_glob_matches_wins_over_the_default() {
-        let options = Options { scale: 0.5, scales: vec![("battle/front.png".into(), 1.0), ("battle/*".into(), 0.25)], ..Options::default() };
-        let scales = ["battle/front.png", "battle/back.png", "interface.png"].map(|path| scale_of(&options, path));
+        let options = Options {
+            scale: 0.5,
+            scales: vec![("battle/front.png".into(), 1.0), ("battle/*".into(), 0.25)],
+            ..Options::default()
+        };
+        let scales = ["battle/front.png", "battle/back.png", "interface.png"]
+            .map(|path| scale_of(&options, path));
         assert_eq!(scales, [1.0, 0.25, 0.5]);
     }
 
     #[test]
     fn tiled_images_keep_their_scaled_size_and_only_past_the_largest_side() {
-        let options = Options { snap: 0.25, ..Options::default() };
+        let options = Options {
+            snap: 0.25,
+            ..Options::default()
+        };
         assert_eq!(fit(4096, 3797, 1.0, true, &options), (4096, 3797));
         assert_eq!(fit(4096, 3797, 0.5, true, &options), (2048, 1899));
-        assert_eq!(fit(1100, 600, 0.5, true, &options), (512, 256), "fits in one texture: snapped as before");
+        assert_eq!(
+            fit(1100, 600, 0.5, true, &options),
+            (512, 256),
+            "fits in one texture: snapped as before"
+        );
     }
 
     #[test]
@@ -383,11 +516,19 @@ mod tests {
             seed ^= seed << 13;
             seed ^= seed >> 17;
             seed ^= seed << 5;
-            if x < 128 { Rgba([(seed as u8 & 15) * 16, 0, 0, 255]) }
-            else { Rgba([seed as u8, (seed >> 8) as u8, (seed >> 16) as u8, 255]) }
+            if x < 128 {
+                Rgba([(seed as u8 & 15) * 16, 0, 0, 255])
+            } else {
+                Rgba([seed as u8, (seed >> 8) as u8, (seed >> 16) as u8, 255])
+            }
         });
         image.save(&path).unwrap();
-        let mut options = Options { indexed: true, indexed_limit: 16384, pages: vec!["*.png".into()], ..Options::default() };
+        let mut options = Options {
+            indexed: true,
+            indexed_limit: 16384,
+            pages: vec!["*.png".into()],
+            ..Options::default()
+        };
         cook(&dir, &path, &options).unwrap().unwrap();
         let stored = std::fs::read(dir.join("sprite.png.pica")).unwrap();
         assert!(!stored.starts_with(ember_3ds_texture::indexed::MAGIC));
@@ -398,16 +539,25 @@ mod tests {
         let header = Header::parse(&bytes).unwrap();
         assert_eq!(header.tiles(), (2, 1));
         let data = dir.join(header.texels);
-        assert!(std::fs::read(&data).unwrap().starts_with(ember_3ds_texture::indexed::MAGIC));
-        let mut asset = ember_3ds_texture::indexed::open(std::fs::File::open(data).unwrap()).unwrap();
+        assert!(
+            std::fs::read(&data)
+                .unwrap()
+                .starts_with(ember_3ds_texture::indexed::MAGIC)
+        );
+        let mut asset =
+            ember_3ds_texture::indexed::open(std::fs::File::open(data).unwrap()).unwrap();
         let mut expected = vec![0; header.texel_bytes()];
         for (x, y, pixel) in image.enumerate_pixels() {
-            header.format.put(&mut expected, (x / 128) as usize * 16384 + tiled_index(x % 128, y, 128), pixel.0);
+            header.format.put(
+                &mut expected,
+                (x / 128) as usize * 16384 + tiled_index(x % 128, y, 128),
+                pixel.0,
+            );
         }
         let mut buf = vec![0; 32000];
         for offset in [33536, 20000, 0] {
             assert_eq!(asset.read_at(offset as u64, &mut buf).unwrap(), buf.len());
-            assert_eq!(&expected[offset..offset+buf.len()], &buf);
+            assert_eq!(&expected[offset..offset + buf.len()], &buf);
         }
         drop(asset);
         std::fs::remove_dir_all(&dir).unwrap();
@@ -416,16 +566,28 @@ mod tests {
     #[test]
     fn a_tile_glob_can_set_its_own_tile_size() {
         assert_eq!(tile("battle/*"), Some(("battle/*".into(), None)));
-        assert_eq!(tile("scenery.png=256"), Some(("scenery.png".into(), Some((256, 256)))));
-        assert_eq!(tile("stages.png=1024x256"), Some(("stages.png".into(), Some((1024, 256)))));
+        assert_eq!(
+            tile("scenery.png=256"),
+            Some(("scenery.png".into(), Some((256, 256))))
+        );
+        assert_eq!(
+            tile("stages.png=1024x256"),
+            Some(("stages.png".into(), Some((1024, 256))))
+        );
         assert_eq!(tile("a.png=300"), None, "not a power of two");
         assert_eq!(tile("a.png=2048x8"), None, "past the GPU's largest side");
         let dir = std::env::temp_dir().join(format!("ember-3ds-cook-wide-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         let path = dir.join("atlas.png");
-        RgbaImage::from_fn(40, 20, |_, _| Rgba([9, 9, 9, 255])).save(&path).unwrap();
-        let options = Options { max_side: 16, tile: vec![("atlas.png".into(), Some((32, 8)))], ..Options::default() };
+        RgbaImage::from_fn(40, 20, |_, _| Rgba([9, 9, 9, 255]))
+            .save(&path)
+            .unwrap();
+        let options = Options {
+            max_side: 16,
+            tile: vec![("atlas.png".into(), Some((32, 8)))],
+            ..Options::default()
+        };
         let (original, packed) = cook(&dir, &path, &options).unwrap().unwrap();
         assert_eq!(original, 40 * 20 * 4);
         assert!(packed < 2 * 3 * 32 * 8 * 2);
@@ -437,7 +599,10 @@ mod tests {
         assert!(tile.as_chunks::<2>().0.iter().all(|p| *p == expected));
         let bytes = std::fs::read(&path).unwrap();
         let header = Header::parse(&bytes).unwrap();
-        assert_eq!((header.texture_width, header.texture_height, header.tiles()), (32, 8, (2, 3)));
+        assert_eq!(
+            (header.texture_width, header.texture_height, header.tiles()),
+            (32, 8, (2, 3))
+        );
         std::fs::remove_dir_all(&dir).unwrap();
     }
 
@@ -461,7 +626,13 @@ mod tests {
 
     #[test]
     fn shrinking_keeps_edge_colours_clean() {
-        let image = RgbaImage::from_fn(2, 1, |x, _| if x == 0 { Rgba([200, 100, 0, 255]) } else { Rgba([0, 0, 0, 0]) });
+        let image = RgbaImage::from_fn(2, 1, |x, _| {
+            if x == 0 {
+                Rgba([200, 100, 0, 255])
+            } else {
+                Rgba([0, 0, 0, 0])
+            }
+        });
         assert_eq!(shrink(&image, 1, 1).get_pixel(0, 0).0, [200, 100, 0, 128]);
     }
 
@@ -471,14 +642,32 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(dir.join("sub")).unwrap();
         let path = dir.join("sub/sheet.png");
-        RgbaImage::from_fn(20, 10, |x, _| Rgba([x as u8, 0, 0, 255])).save(&path).unwrap();
-        let options = Options { raw: true, scale: 0.5, ..Options::default() };
+        RgbaImage::from_fn(20, 10, |x, _| Rgba([x as u8, 0, 0, 255]))
+            .save(&path)
+            .unwrap();
+        let options = Options {
+            raw: true,
+            scale: 0.5,
+            ..Options::default()
+        };
         assert_eq!(cook(&dir, &path, &options), Ok(Some((800, 16 * 8 * 2))));
         let bytes = std::fs::read(&path).unwrap();
         let header = Header::parse(&bytes).unwrap();
-        assert_eq!((header.format, header.width, header.height, header.image_width, header.image_height), (Format::Rgb565, 20, 10, 10, 5));
+        assert_eq!(
+            (
+                header.format,
+                header.width,
+                header.height,
+                header.image_width,
+                header.image_height
+            ),
+            (Format::Rgb565, 20, 10, 10, 5)
+        );
         assert_eq!(header.texels, "sub/sheet.png.pica");
-        assert_eq!(std::fs::read(dir.join(header.texels)).unwrap().len(), header.texel_bytes());
+        assert_eq!(
+            std::fs::read(dir.join(header.texels)).unwrap().len(),
+            header.texel_bytes()
+        );
         assert_eq!(cook(&dir, &path, &options), Ok(None), "cooked before");
         std::fs::remove_dir_all(&dir).unwrap();
     }
@@ -489,12 +678,34 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         let path = dir.join("sheet.png");
-        RgbaImage::from_fn(40, 20, |x, y| Rgba([x as u8 * 4, y as u8 * 8, 0, 255])).save(&path).unwrap();
-        let options = Options { raw: true, scale: 0.5, max_side: 16, tile_side: 16, scales: vec![("sheet.png".into(), 1.0)], tile: vec![("*.png".into(), None)], ..Options::default() };
-        assert_eq!(cook(&dir, &path, &options), Ok(Some((40 * 20 * 4, 3 * 2 * 16 * 16 * 2))));
+        RgbaImage::from_fn(40, 20, |x, y| Rgba([x as u8 * 4, y as u8 * 8, 0, 255]))
+            .save(&path)
+            .unwrap();
+        let options = Options {
+            raw: true,
+            scale: 0.5,
+            max_side: 16,
+            tile_side: 16,
+            scales: vec![("sheet.png".into(), 1.0)],
+            tile: vec![("*.png".into(), None)],
+            ..Options::default()
+        };
+        assert_eq!(
+            cook(&dir, &path, &options),
+            Ok(Some((40 * 20 * 4, 3 * 2 * 16 * 16 * 2)))
+        );
         let bytes = std::fs::read(&path).unwrap();
         let header = Header::parse(&bytes).unwrap();
-        assert_eq!((header.image_width, header.image_height, header.texture_width, header.texture_height, header.tiles()), (40, 20, 16, 16, (3, 2)));
+        assert_eq!(
+            (
+                header.image_width,
+                header.image_height,
+                header.texture_width,
+                header.texture_height,
+                header.tiles()
+            ),
+            (40, 20, 16, 16, (3, 2))
+        );
         let texels = std::fs::read(dir.join(header.texels)).unwrap();
         let at = |tile: usize, x: u32, y: u32| {
             let i = (tile * 256 + tiled_index(x, y, 16)) * 2;
@@ -505,8 +716,16 @@ mod tests {
             Format::Rgb565.put(&mut out, 0, [x as u8 * 4, y as u8 * 8, 0, 255]);
             u16::from_le_bytes(out)
         };
-        assert_eq!(at(1, 3, 2), rgb565(19, 2), "the second tile starts 16 texels in");
-        assert_eq!(at(5, 7, 3), rgb565(39, 19), "the corner tile repeats the last column and row");
+        assert_eq!(
+            at(1, 3, 2),
+            rgb565(19, 2),
+            "the second tile starts 16 texels in"
+        );
+        assert_eq!(
+            at(5, 7, 3),
+            rgb565(39, 19),
+            "the corner tile repeats the last column and row"
+        );
         std::fs::remove_dir_all(&dir).unwrap();
     }
 }

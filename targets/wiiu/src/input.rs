@@ -106,17 +106,43 @@ const REMOTE_BUTTONS: [(u32, GamepadButton); 10] = [
     (remote::RIGHT, GamepadButton::DpadRight),
 ];
 
-const TRIGGERS_AND_STICKS: [GamepadAxis; 6] =
-    [GamepadAxis::LeftTrigger, GamepadAxis::RightTrigger, GamepadAxis::LeftX, GamepadAxis::LeftY, GamepadAxis::RightX, GamepadAxis::RightY];
-const STICKS: [GamepadAxis; 4] = [GamepadAxis::LeftX, GamepadAxis::LeftY, GamepadAxis::RightX, GamepadAxis::RightY];
+const TRIGGERS_AND_STICKS: [GamepadAxis; 6] = [
+    GamepadAxis::LeftTrigger,
+    GamepadAxis::RightTrigger,
+    GamepadAxis::LeftX,
+    GamepadAxis::LeftY,
+    GamepadAxis::RightX,
+    GamepadAxis::RightY,
+];
+const STICKS: [GamepadAxis; 4] = [
+    GamepadAxis::LeftX,
+    GamepadAxis::LeftY,
+    GamepadAxis::RightX,
+    GamepadAxis::RightY,
+];
 
-const fn layout(name: &'static str, buttons: &'static [(u32, GamepadButton)], axes: &'static [GamepadAxis]) -> Layout {
-    Layout { name, vendor_id: NINTENDO_VENDOR_ID, product_id: 0, capabilities: 0, buttons, axes }
+const fn layout(
+    name: &'static str,
+    buttons: &'static [(u32, GamepadButton)],
+    axes: &'static [GamepadAxis],
+) -> Layout {
+    Layout {
+        name,
+        vendor_id: NINTENDO_VENDOR_ID,
+        product_id: 0,
+        capabilities: 0,
+        buttons,
+        axes,
+    }
 }
 
 static GAMEPAD_LAYOUT: Layout = layout("Wii U GamePad", &GAMEPAD_BUTTONS, &TRIGGERS_AND_STICKS);
 static PRO_LAYOUT: Layout = layout("Wii U Pro Controller", &PRO_BUTTONS, &TRIGGERS_AND_STICKS);
-static CLASSIC_LAYOUT: Layout = layout("Classic Controller", PRO_BUTTONS.split_at(12).0, &TRIGGERS_AND_STICKS);
+static CLASSIC_LAYOUT: Layout = layout(
+    "Classic Controller",
+    PRO_BUTTONS.split_at(12).0,
+    &TRIGGERS_AND_STICKS,
+);
 static REMOTE_LAYOUT: Layout = layout("Wii Remote", &REMOTE_BUTTONS, &STICKS);
 
 pub const TOUCH_SIZE: Vec2 = Vec2::new(1280.0, 720.0);
@@ -143,9 +169,21 @@ impl Pad {
         let [lx, ly, rx, ry] = self.sticks;
         match self.kind {
             NONE => Reading::default(),
-            GAMEPAD => Reading::new(&GAMEPAD_LAYOUT, self.buttons, &[trigger(vpad::ZL), trigger(vpad::ZR), lx, ly, rx, ry]),
-            PRO => Reading::new(&PRO_LAYOUT, self.buttons, &[trigger(pro::ZL), trigger(pro::ZR), lx, ly, rx, ry]),
-            CLASSIC => Reading::new(&CLASSIC_LAYOUT, self.buttons, &[trigger(pro::ZL), trigger(pro::ZR), lx, ly, rx, ry]),
+            GAMEPAD => Reading::new(
+                &GAMEPAD_LAYOUT,
+                self.buttons,
+                &[trigger(vpad::ZL), trigger(vpad::ZR), lx, ly, rx, ry],
+            ),
+            PRO => Reading::new(
+                &PRO_LAYOUT,
+                self.buttons,
+                &[trigger(pro::ZL), trigger(pro::ZR), lx, ly, rx, ry],
+            ),
+            CLASSIC => Reading::new(
+                &CLASSIC_LAYOUT,
+                self.buttons,
+                &[trigger(pro::ZL), trigger(pro::ZR), lx, ly, rx, ry],
+            ),
             _ => Reading::new(&REMOTE_LAYOUT, self.buttons, &self.sticks),
         }
     }
@@ -159,8 +197,14 @@ pub struct Controls {
 
 impl Controls {
     pub fn events(&mut self, input: &Input, scale: Vec2, mut push: impl FnMut(Event)) {
-        self.pads.events(&input.pads.each_ref().map(Pad::reading), &mut push);
-        let touch = (input.touched != 0).then(|| Vec2::new(f32::from(input.touch[0]) * scale.x, f32::from(input.touch[1]) * scale.y));
+        self.pads
+            .events(&input.pads.each_ref().map(Pad::reading), &mut push);
+        let touch = (input.touched != 0).then(|| {
+            Vec2::new(
+                f32::from(input.touch[0]) * scale.x,
+                f32::from(input.touch[1]) * scale.y,
+            )
+        });
         self.touch.events(0, touch, push);
     }
 }
@@ -181,39 +225,98 @@ mod tests {
     fn pads_connect_press_by_position_and_disconnect() {
         let mut controls = Controls::default();
         let mut input = Input::default();
-        input.pads[0] = Pad { kind: GAMEPAD, buttons: vpad::B, sticks: [0.5, 0.0, 0.0, 0.0] };
-        input.pads[2] = Pad { kind: PRO, buttons: pro::A, ..Pad::default() };
+        input.pads[0] = Pad {
+            kind: GAMEPAD,
+            buttons: vpad::B,
+            sticks: [0.5, 0.0, 0.0, 0.0],
+        };
+        input.pads[2] = Pad {
+            kind: PRO,
+            buttons: pro::A,
+            ..Pad::default()
+        };
         let first = events(&mut controls, &input);
-        assert!(matches!(&first[0], Event::GamepadConnected { device: 0, name, .. } if name == "Wii U GamePad"));
-        assert!(first.contains(&Event::GamepadButton { device: 0, button: GamepadButton::South, pressed: true }));
-        assert!(first.contains(&Event::GamepadAxis { device: 0, axis: GamepadAxis::LeftX, value: 0.5 }));
-        assert!(first.contains(&Event::GamepadButton { device: 2, button: GamepadButton::East, pressed: true }));
-        assert!(events(&mut controls, &input).is_empty(), "no change, no events");
+        assert!(
+            matches!(&first[0], Event::GamepadConnected { device: 0, name, .. } if name == "Wii U GamePad")
+        );
+        assert!(first.contains(&Event::GamepadButton {
+            device: 0,
+            button: GamepadButton::South,
+            pressed: true
+        }));
+        assert!(first.contains(&Event::GamepadAxis {
+            device: 0,
+            axis: GamepadAxis::LeftX,
+            value: 0.5
+        }));
+        assert!(first.contains(&Event::GamepadButton {
+            device: 2,
+            button: GamepadButton::East,
+            pressed: true
+        }));
+        assert!(
+            events(&mut controls, &input).is_empty(),
+            "no change, no events"
+        );
         input.pads[2].kind = NONE;
         input.pads[0].buttons = 0;
         let later = events(&mut controls, &input);
-        assert_eq!(later, [Event::GamepadButton { device: 0, button: GamepadButton::South, pressed: false }, Event::GamepadDisconnected { device: 2 }]);
+        assert_eq!(
+            later,
+            [
+                Event::GamepadButton {
+                    device: 0,
+                    button: GamepadButton::South,
+                    pressed: false
+                },
+                Event::GamepadDisconnected { device: 2 }
+            ]
+        );
     }
 
     #[test]
     fn a_classic_controller_has_no_stick_clicks() {
         let mut controls = Controls::default();
         let mut input = Input::default();
-        input.pads[1] = Pad { kind: CLASSIC, buttons: pro::STICK_L | pro::STICK_R | pro::B, ..Pad::default() };
+        input.pads[1] = Pad {
+            kind: CLASSIC,
+            buttons: pro::STICK_L | pro::STICK_R | pro::B,
+            ..Pad::default()
+        };
         let first = events(&mut controls, &input);
-        assert_eq!(first[1..], [Event::GamepadButton { device: 1, button: GamepadButton::South, pressed: true }]);
+        assert_eq!(
+            first[1..],
+            [Event::GamepadButton {
+                device: 1,
+                button: GamepadButton::South,
+                pressed: true
+            }]
+        );
     }
 
     fn apply(state: &mut ember_core::input::Input, event: Event) {
         match event {
-            Event::GamepadConnected { device, name, rumble, .. } => {
+            Event::GamepadConnected {
+                device,
+                name,
+                rumble,
+                ..
+            } => {
                 state.gamepad_connected(device, &name, rumble);
             }
             Event::GamepadDisconnected { device } => {
                 state.gamepad_disconnected(device);
             }
-            Event::GamepadButton { device, button, pressed } => state.gamepad_button(device, button, pressed),
-            Event::GamepadAxis { device, axis, value } => state.gamepad_axis(device, axis, value),
+            Event::GamepadButton {
+                device,
+                button,
+                pressed,
+            } => state.gamepad_button(device, button, pressed),
+            Event::GamepadAxis {
+                device,
+                axis,
+                value,
+            } => state.gamepad_axis(device, axis, value),
             _ => {}
         }
     }
@@ -223,9 +326,21 @@ mod tests {
         let mut controls = Controls::default();
         let mut state = ember_core::input::Input::default();
         let mut input = Input::default();
-        input.pads[0] = Pad { kind: GAMEPAD, buttons: vpad::ZL, ..Pad::default() };
-        input.pads[1] = Pad { kind: PRO, buttons: pro::ZR, ..Pad::default() };
-        input.pads[2] = Pad { kind: CLASSIC, buttons: pro::ZL | pro::ZR, ..Pad::default() };
+        input.pads[0] = Pad {
+            kind: GAMEPAD,
+            buttons: vpad::ZL,
+            ..Pad::default()
+        };
+        input.pads[1] = Pad {
+            kind: PRO,
+            buttons: pro::ZR,
+            ..Pad::default()
+        };
+        input.pads[2] = Pad {
+            kind: CLASSIC,
+            buttons: pro::ZL | pro::ZR,
+            ..Pad::default()
+        };
         for event in events(&mut controls, &input) {
             apply(&mut state, event);
         }
@@ -251,10 +366,28 @@ mod tests {
     #[test]
     fn the_touch_screen_is_one_touch_in_window_pixels() {
         let mut controls = Controls::default();
-        let mut input = Input { touched: 1, touch: [100, 200], ..Input::default() };
+        let mut input = Input {
+            touched: 1,
+            touch: [100, 200],
+            ..Input::default()
+        };
         let start = events(&mut controls, &input);
-        assert_eq!(start, [Event::Touch { id: 0, phase: TouchPhase::Started, position: Vec2::new(150.0, 300.0) }]);
+        assert_eq!(
+            start,
+            [Event::Touch {
+                id: 0,
+                phase: TouchPhase::Started,
+                position: Vec2::new(150.0, 300.0)
+            }]
+        );
         input.touched = 0;
-        assert_eq!(events(&mut controls, &input), [Event::Touch { id: 0, phase: TouchPhase::Ended, position: Vec2::new(150.0, 300.0) }]);
+        assert_eq!(
+            events(&mut controls, &input),
+            [Event::Touch {
+                id: 0,
+                phase: TouchPhase::Ended,
+                position: Vec2::new(150.0, 300.0)
+            }]
+        );
     }
 }

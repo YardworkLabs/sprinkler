@@ -50,10 +50,22 @@ pub struct Memory {
 
 const _: () = {
     use std::mem::offset_of;
-    assert!(offset_of!(EpTexture, width) == size_of::<*mut c_void>() && offset_of!(EpTexture, format) == size_of::<*mut c_void>() + 4);
-    assert!(size_of::<EpTexture>() == (size_of::<*mut c_void>() + 6).next_multiple_of(align_of::<*mut c_void>()));
-    assert!(size_of::<Vertex>() == 24 && offset_of!(Vertex, color) == 8 && offset_of!(Vertex, x) == 12);
-    assert!(size_of::<State>() == 76 && offset_of!(State, scissor) == 2 && offset_of!(State, matrix) == 12);
+    assert!(
+        offset_of!(EpTexture, width) == size_of::<*mut c_void>()
+            && offset_of!(EpTexture, format) == size_of::<*mut c_void>() + 4
+    );
+    assert!(
+        size_of::<EpTexture>()
+            == (size_of::<*mut c_void>() + 6).next_multiple_of(align_of::<*mut c_void>())
+    );
+    assert!(
+        size_of::<Vertex>() == 24 && offset_of!(Vertex, color) == 8 && offset_of!(Vertex, x) == 12
+    );
+    assert!(
+        size_of::<State>() == 76
+            && offset_of!(State, scissor) == 2
+            && offset_of!(State, matrix) == 12
+    );
     assert!(size_of::<Input>() == 8 && offset_of!(Input, lx) == 4);
     assert!(size_of::<Memory>() == 24 && offset_of!(Memory, free_largest) == 20);
 };
@@ -79,7 +91,13 @@ unsafe extern "C" {
     pub fn ep_texture_written(tex: *const EpTexture);
     pub fn ep_frame_begin(clear: u32);
     pub fn ep_state(state: *const State);
-    pub fn ep_draw(tex: *const EpTexture, read: i32, plane: i32, vertices: *const Vertex, quads: u32) -> i32;
+    pub fn ep_draw(
+        tex: *const EpTexture,
+        read: i32,
+        plane: i32,
+        vertices: *const Vertex,
+        quads: u32,
+    ) -> i32;
     pub fn ep_frame_end();
     pub fn ep_present();
     pub fn ep_audio_open(frames: i32) -> i32;

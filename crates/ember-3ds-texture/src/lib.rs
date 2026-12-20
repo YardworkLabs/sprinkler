@@ -19,7 +19,14 @@ pub enum Format {
 
 impl Format {
     pub fn from_gpu(n: u16) -> Option<Format> {
-        [Format::Rgba8, Format::Rgba5551, Format::Rgb565, Format::Rgba4].into_iter().find(|&f| f as u16 == n)
+        [
+            Format::Rgba8,
+            Format::Rgba5551,
+            Format::Rgb565,
+            Format::Rgba4,
+        ]
+        .into_iter()
+        .find(|&f| f as u16 == n)
     }
 
     pub fn texel_bytes(self) -> usize {
@@ -30,7 +37,9 @@ impl Format {
         let q = |v: u8, levels: u16| (u16::from(v) * levels + 128) >> 8;
         let texel = match self {
             Format::Rgba8 => return out[at * 4..at * 4 + 4].copy_from_slice(&[a, b, g, r]),
-            Format::Rgba5551 => q(r, 31) << 11 | q(g, 31) << 6 | q(b, 31) << 1 | u16::from(a >= 128),
+            Format::Rgba5551 => {
+                q(r, 31) << 11 | q(g, 31) << 6 | q(b, 31) << 1 | u16::from(a >= 128)
+            }
             Format::Rgb565 => q(r, 31) << 11 | q(g, 63) << 5 | q(b, 31),
             Format::Rgba4 => q(r, 15) << 12 | q(g, 15) << 8 | q(b, 15) << 4 | q(a, 15),
         };
@@ -45,12 +54,17 @@ impl Format {
             }
             opaque &= a == 255;
         }
-        if opaque { Format::Rgb565 } else { Format::Rgba5551 }
+        if opaque {
+            Format::Rgb565
+        } else {
+            Format::Rgba5551
+        }
     }
 }
 
 pub fn stays_under_its_root(path: &str) -> bool {
-    !path.contains([':', '\\', '\0']) && path.split('/').all(|part| !part.is_empty() && part != "..")
+    !path.contains([':', '\\', '\0'])
+        && path.split('/').all(|part| !part.is_empty() && part != "..")
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -83,17 +97,31 @@ impl<'a> Header<'a> {
             texture_height: u16_at(22)?,
             texels: std::str::from_utf8(path).ok()?,
         };
-        let side = |image: u16, texture: u16| (8..=1024).contains(&texture) && texture.is_power_of_two() && image > 0;
-        if !(side(header.image_width, header.texture_width) && side(header.image_height, header.texture_height)) {
+        let side = |image: u16, texture: u16| {
+            (8..=1024).contains(&texture) && texture.is_power_of_two() && image > 0
+        };
+        if !(side(header.image_width, header.texture_width)
+            && side(header.image_height, header.texture_height))
+        {
             return None;
         }
         let (columns, rows) = header.tiles();
         let bytes = u64::from(columns * rows) * header.tile_bytes() as u64;
-        (header.width > 0 && header.height > 0 && u64::from(u32_at(24)?) == bytes && stays_under_its_root(header.texels)).then_some(header)
+        (header.width > 0
+            && header.height > 0
+            && u64::from(u32_at(24)?) == bytes
+            && stays_under_its_root(header.texels))
+        .then_some(header)
     }
 
     pub fn to_bytes(&self) -> Result<Vec<u8>, String> {
-        let texel_bytes = u32::try_from(self.texel_bytes()).map_err(|_| format!("{}: {} bytes of texels, more than a header holds", self.texels, self.texel_bytes()))?;
+        let texel_bytes = u32::try_from(self.texel_bytes()).map_err(|_| {
+            format!(
+                "{}: {} bytes of texels, more than a header holds",
+                self.texels,
+                self.texel_bytes()
+            )
+        })?;
         let mut out = Vec::with_capacity(HEADER_LEN + self.texels.len());
         out.extend_from_slice(&MAGIC);
         for half in [VERSION, self.format as u16] {
@@ -101,7 +129,12 @@ impl<'a> Header<'a> {
         }
         out.extend_from_slice(&self.width.to_le_bytes());
         out.extend_from_slice(&self.height.to_le_bytes());
-        for half in [self.image_width, self.image_height, self.texture_width, self.texture_height] {
+        for half in [
+            self.image_width,
+            self.image_height,
+            self.texture_width,
+            self.texture_height,
+        ] {
             out.extend_from_slice(&half.to_le_bytes());
         }
         out.extend_from_slice(&texel_bytes.to_le_bytes());
@@ -111,11 +144,16 @@ impl<'a> Header<'a> {
     }
 
     pub fn tiles(&self) -> (u32, u32) {
-        (u32::from(self.image_width).div_ceil(self.texture_width.into()), u32::from(self.image_height).div_ceil(self.texture_height.into()))
+        (
+            u32::from(self.image_width).div_ceil(self.texture_width.into()),
+            u32::from(self.image_height).div_ceil(self.texture_height.into()),
+        )
     }
 
     pub fn tile_bytes(&self) -> usize {
-        usize::from(self.texture_width) * usize::from(self.texture_height) * self.format.texel_bytes()
+        usize::from(self.texture_width)
+            * usize::from(self.texture_height)
+            * self.format.texel_bytes()
     }
 
     pub fn texel_bytes(&self) -> usize {
@@ -125,7 +163,10 @@ impl<'a> Header<'a> {
 }
 
 pub fn tiled_index(x: u32, y: u32, width: u32) -> usize {
-    (y / 8) as usize * (width / 8) as usize * 64 + (x / 8) as usize * 64 + MORTON_X[x as usize & 7] + MORTON_Y[y as usize & 7]
+    (y / 8) as usize * (width / 8) as usize * 64
+        + (x / 8) as usize * 64
+        + MORTON_X[x as usize & 7]
+        + MORTON_Y[y as usize & 7]
 }
 
 #[cfg(test)]
@@ -133,15 +174,38 @@ mod tests {
     use super::*;
 
     fn header() -> Header<'static> {
-        Header { format: Format::Rgba4, width: 4096, height: 3797, image_width: 1024, image_height: 949, texture_width: 1024, texture_height: 1024, texels: "a/b.png.pica" }
+        Header {
+            format: Format::Rgba4,
+            width: 4096,
+            height: 3797,
+            image_width: 1024,
+            image_height: 949,
+            texture_width: 1024,
+            texture_height: 1024,
+            texels: "a/b.png.pica",
+        }
     }
 
     #[test]
     fn a_header_rejects_texel_paths_that_leave_the_asset_root() {
         let base = header();
         assert!(Header::parse(&base.to_bytes().unwrap()).is_some());
-        for texels in ["", "/abs/a.pica", "romfs:/a.pica", "a\\b.pica", "../a.pica", "a/../../b.pica", "a//b.pica", "a/"] {
-            let bytes = Header { texels, ..base.clone() }.to_bytes().unwrap();
+        for texels in [
+            "",
+            "/abs/a.pica",
+            "romfs:/a.pica",
+            "a\\b.pica",
+            "../a.pica",
+            "a/../../b.pica",
+            "a//b.pica",
+            "a/",
+        ] {
+            let bytes = Header {
+                texels,
+                ..base.clone()
+            }
+            .to_bytes()
+            .unwrap();
             assert_eq!(Header::parse(&bytes), None, "{texels:?}");
         }
     }
@@ -157,24 +221,67 @@ mod tests {
             bad[at] = value;
             assert_eq!(Header::parse(&bad), None, "byte {at} = {value}");
         }
-        let too_wide = Header { image_width: 1025, texture_width: 2048, ..header() };
+        let too_wide = Header {
+            image_width: 1025,
+            texture_width: 2048,
+            ..header()
+        };
         assert_eq!(Header::parse(&too_wide.to_bytes().unwrap()), None);
-        let huge = Header { format: Format::Rgba8, image_width: 65535, image_height: 65535, texture_width: 1024, texture_height: 1024, ..header() };
-        assert!(huge.to_bytes().unwrap_err().contains("more than a header holds"), "64 by 64 tiles of 4 MiB");
+        let huge = Header {
+            format: Format::Rgba8,
+            image_width: 65535,
+            image_height: 65535,
+            texture_width: 1024,
+            texture_height: 1024,
+            ..header()
+        };
+        assert!(
+            huge.to_bytes()
+                .unwrap_err()
+                .contains("more than a header holds"),
+            "64 by 64 tiles of 4 MiB"
+        );
     }
 
     #[test]
     fn an_image_larger_than_its_texture_is_a_grid_of_tiles() {
-        let tiled = Header { format: Format::Rgba5551, image_width: 4096, image_height: 3797, texture_width: 128, texture_height: 128, ..header() };
+        let tiled = Header {
+            format: Format::Rgba5551,
+            image_width: 4096,
+            image_height: 3797,
+            texture_width: 128,
+            texture_height: 128,
+            ..header()
+        };
         assert_eq!(header().tiles(), (1, 1));
-        assert_eq!(tiled.tiles(), (32, 30), "the last row holds 85 of its 128 rows");
-        assert_eq!((tiled.tile_bytes(), tiled.texel_bytes()), (128 * 128 * 2, 32 * 30 * 128 * 128 * 2));
+        assert_eq!(
+            tiled.tiles(),
+            (32, 30),
+            "the last row holds 85 of its 128 rows"
+        );
+        assert_eq!(
+            (tiled.tile_bytes(), tiled.texel_bytes()),
+            (128 * 128 * 2, 32 * 30 * 128 * 128 * 2)
+        );
         assert_eq!(Header::parse(&tiled.to_bytes().unwrap()), Some(tiled));
     }
 
     #[test]
     fn tiles_are_z_ordered_with_x_in_the_low_bit() {
-        let order: Vec<_> = [(0, 0), (1, 0), (0, 1), (1, 1), (2, 0), (0, 2), (7, 7), (8, 0), (0, 8)].iter().map(|&(x, y)| tiled_index(x, y, 16)).collect();
+        let order: Vec<_> = [
+            (0, 0),
+            (1, 0),
+            (0, 1),
+            (1, 1),
+            (2, 0),
+            (0, 2),
+            (7, 7),
+            (8, 0),
+            (0, 8),
+        ]
+        .iter()
+        .map(|&(x, y)| tiled_index(x, y, 16))
+        .collect();
         assert_eq!(order, [0, 1, 2, 3, 4, 8, 63, 64, 128]);
     }
 
@@ -187,9 +294,18 @@ mod tests {
         };
         let half = |out: Vec<u8>| u16::from_le_bytes(out.try_into().unwrap());
         assert_eq!(one(Format::Rgba8, [1, 2, 3, 4]), [4, 3, 2, 1]);
-        assert_eq!(half(one(Format::Rgb565, [255, 128, 0, 0])), 31 << 11 | 32 << 5);
-        assert_eq!(half(one(Format::Rgba5551, [0, 255, 8, 128])), 31 << 6 | 1 << 1 | 1);
-        assert_eq!(half(one(Format::Rgba4, [17, 0, 255, 127])), 1 << 12 | 15 << 4 | 7);
+        assert_eq!(
+            half(one(Format::Rgb565, [255, 128, 0, 0])),
+            31 << 11 | 32 << 5
+        );
+        assert_eq!(
+            half(one(Format::Rgba5551, [0, 255, 8, 128])),
+            31 << 6 | 1 << 1 | 1
+        );
+        assert_eq!(
+            half(one(Format::Rgba4, [17, 0, 255, 127])),
+            1 << 12 | 15 << 4 | 7
+        );
     }
 
     #[test]

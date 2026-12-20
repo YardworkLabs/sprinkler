@@ -3,7 +3,11 @@ use ember_pack::blocks::{MAGIC, compress_block, pack, pack_with};
 use std::{fs, io, path::Path};
 
 fn holds_blocks(path: &Path) -> bool {
-    path.extension().and_then(|e| e.to_str()).is_some_and(|e| BLOCK_FILE_EXTENSIONS.iter().any(|b| b.eq_ignore_ascii_case(e)))
+    path.extension().and_then(|e| e.to_str()).is_some_and(|e| {
+        BLOCK_FILE_EXTENSIONS
+            .iter()
+            .any(|b| b.eq_ignore_ascii_case(e))
+    })
 }
 
 pub fn pack_texture(src: &[u8], indexed: bool) -> io::Result<Option<Vec<u8>>> {

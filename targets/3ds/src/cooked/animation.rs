@@ -12,9 +12,20 @@ pub(super) struct Block {
     pixels: Vec<u8>,
 }
 
-pub(super) fn read(block: &mut Block, file: &mut (impl Read + Seek), header: &Header, tile: u32, out: &mut [u8]) -> io::Result<()> {
+pub(super) fn read(
+    block: &mut Block,
+    file: &mut (impl Read + Seek),
+    header: &Header,
+    tile: u32,
+    out: &mut [u8],
+) -> io::Result<()> {
     let (cols, rows) = header.tiles();
-    if tile >= cols * rows || header.texture_width != 128 || header.texture_height != 128 || header.format.texel_bytes() != 2 || out.len() != 128 * 128 * 2 {
+    if tile >= cols * rows
+        || header.texture_width != 128
+        || header.texture_height != 128
+        || header.format.texel_bytes() != 2
+        || out.len() != 128 * 128 * 2
+    {
         return Err(INVALID.into());
     }
     let mut row = [0; 16];
@@ -71,7 +82,12 @@ mod tests {
         for n in 0..encoded.len() {
             assert!(decode(&encoded[..n], &mut dst).is_none());
         }
-        for bad in [&[0x10, 1, 0, 0][..], &[0x10, 1, 2, 0], &[0xf0, 255], &[0x1f, 1, 1, 0, 255]] {
+        for bad in [
+            &[0x10, 1, 0, 0][..],
+            &[0x10, 1, 2, 0],
+            &[0xf0, 255],
+            &[0x1f, 1, 1, 0, 255],
+        ] {
             assert!(decode(bad, &mut dst).is_none());
         }
         assert!(decode(&encoded, &mut dst[..13]).is_none());
