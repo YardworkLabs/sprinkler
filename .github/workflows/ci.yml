@@ -1,0 +1,223 @@
+name: CI
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  # Only superseded pull request runs are cancelled, so every commit on main keeps its result.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  CARGO_TERM_COLOR: always
+  # The engine's CI version, so a new stable release cannot turn a pull request red on its own.
+  RUST_TOOLCHAIN: "1.100.1"
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  pr-title:
+    name: PR title
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      pull-requests: read
+    steps:
+      # Pull requests are squash merged, so the title becomes the commit message on main.
+      - name: Check the title is a Conventional Commit
+        uses: amannn/action-semantic-pull-request@66e72920af32222769c386d81f89656ebcb6d6d5 # v6.1.4
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  fmt:
+    name: Format
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Checkout Source code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Install Rust Toolchain
+        uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+        with:
+          toolchain: ${{ env.RUST_TOOLCHAIN }}
+          components: rustfmt
+
+      # rustfmt rather than cargo fmt, which needs the private engine for its metadata. The generated imports.g.rs
+      # is included, not a module, so cargo fmt leaves it alone too.
+      - name: Run rustfmt
+        run: git ls-files -z '*.rs' ':(exclude)*.g.rs' | xargs -0 rustfmt --check --edition 2024
+
+  shaders:
+    name: Shaders
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Checkout Source code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Cache open-shacc
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/open-shacc
+          key: open-shacc-${{ runner.os }}-${{ hashFiles('tools/vita/shaders.sh', 'tools/vita/open-shacc/*.patch') }}
+
+      - name: Check the Vita shaders match their Cg
+        run: OPEN_SHACC_CACHE="$HOME/.cache/open-shacc" tools/vita/shaders.sh --check
+
+      - name: Check the Wii U shaders match their GLSL
+        run: |
+          cafeglsl="$RUNNER_TEMP/cafeglsl"
+          mkdir -p "$cafeglsl"
+          curl -fsSL --retry 5 --retry-all-errors -o "$cafeglsl/cafeglsl.tar.xz" \
+            https://github.com/Exzap/CafeGLSL/releases/download/v1.0.0-rc1/cafeglsl-1.0.0-rc1-linux-x86_64.tar.xz
+          echo "fdbd561539080f1db74ec3f248edee4e1988d329a4d20f2273c72adf55015f97  $cafeglsl/cafeglsl.tar.xz" | sha256sum -c -
+          tar -xJf "$cafeglsl/cafeglsl.tar.xz" -C "$cafeglsl"
+          CAFEGLSL="$cafeglsl/cafeglsl-1.0.0-rc1-linux-x86_64/bin/glslcompiler" tools/wiiu/shaders.sh --check
+
+  host:
+    name: Host
+    # Pull requests from forks get no deploy keys, so they cannot check out the engine.
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - name: Checkout Source code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Checkout the engine
+        uses: ./.github/actions/engine
+        with:
+          backyard-key: ${{ secrets.BACKYARD_DEPLOY_KEY }}
+          twine-key: ${{ secrets.TWINE_DEPLOY_KEY }}
+
+      - name: Install ALSA headers
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q --no-install-recommends libasound2-dev pkg-config
+
+      - name: Install Rust Toolchain
+        uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+        with:
+          toolchain: ${{ env.RUST_TOOLCHAIN }}
+          components: clippy
+
+      - name: Cache Rust dependencies
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          key: host
+          save-if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+
+      - name: Run cargo build
+        run: cargo build --workspace --all-targets --locked
+
+      - name: Run cargo test
+        run: cargo test --workspace --locked --no-fail-fast
+
+      - name: Run cargo clippy
+        run: cargo clippy --workspace --all-targets --locked -- -D warnings
+
+      # The workspace build leaves out the features that switch on most of each shell's code.
+      - name: Run cargo test and clippy of each shell with its features
+        run: |
+          for shell in ember-3ds:render3d,box3d,replay ember-vita:render3d,box3d ember-psp:render3d,box3d \
+            ember-wii:render3d,box3d ember-wiiu:render3d; do
+            echo "::group::${shell%%:*} --features ${shell#*:}"
+            cargo test --locked -p "${shell%%:*}" --features "${shell#*:}"
+            cargo clippy --locked -p "${shell%%:*}" --all-targets --features "${shell#*:}" -- -D warnings
+            echo "::endgroup::"
+          done
+
+      - name: Check the Wii U wasm2c imports match the engine
+        run: cargo run --locked -p ember-wasm2c-gen -- --check
+
+  console:
+    name: Console (${{ matrix.name }})
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-24.04
+    container: ${{ matrix.image }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { console: 3ds, name: 3DS, image: "devkitpro/devkitarm:20260610" }
+          - { console: psp, name: PSP, image: "pspdev/pspdev:v20261203" }
+          - { console: vita, name: Vita, image: "vitasdk/vitasdk:2026.08-20261217" }
+          - { console: switch, name: Switch, image: "devkitpro/devkita64:20260219" }
+          - { console: wii, name: Wii, image: "devkitpro/devkitppc:20261102" }
+          - { console: gamecube, name: GameCube, image: "devkitpro/devkitppc:20261102" }
+          - { console: wiiu, name: Wii U, image: "devkitpro/devkitppc:20261102" }
+    steps:
+      # The images have no SSH client for the engine checkout. pspdev also lacks curl for rustup, GNU patch, and the
+      # GNU tar and zstd that the caches need to restore what they saved.
+      - name: Install the SSH client
+        run: |
+          if command -v apk >/dev/null; then
+            apk add --no-cache curl openssh-client patch tar zstd
+          else
+            apt-get update -q
+            apt-get install -y -q --no-install-recommends openssh-client
+          fi
+
+      - name: Checkout Source code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Checkout the engine
+        uses: ./.github/actions/engine
+        with:
+          backyard-key: ${{ secrets.BACKYARD_DEPLOY_KEY }}
+          twine-key: ${{ secrets.TWINE_DEPLOY_KEY }}
+
+      - name: Read the console nightly
+        id: nightly
+        run: . tools/consoles.sh && echo "toolchain=$console_nightly" >>"$GITHUB_OUTPUT"
+
+      - name: Install Rust Toolchain
+        uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+        with:
+          toolchain: ${{ steps.nightly.outputs.toolchain }}
+          components: rust-src
+
+      - name: Cache Rust dependencies
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          key: ${{ matrix.console }}
+          save-if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+
+      # pspdev has no o32 sysroot; runtimelab's CI setup builds it with clang, like the NativeAOT-LLVM runtime's CI.
+      - name: Checkout runtimelab's PSP scripts
+        if: matrix.console == 'psp'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: GerardSmit/runtimelab
+          ref: 4d890308dc416ecbbef084f92566b0c821c174dd
+          path: runtimelab
+          filter: blob:none
+          sparse-checkout: |
+            eng/embedded/psp
+            src/native/minipal/embedded
+
+      - name: Cache the PSP o32 sysroot
+        if: matrix.console == 'psp'
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/psp-ci/psp-o32
+          key: psp-o32-${{ matrix.image }}-${{ hashFiles('runtimelab/eng/embedded/psp/**', 'runtimelab/src/native/minipal/embedded/**') }}
+
+      - name: Set up the PSP o32 sysroot
+        if: matrix.console == 'psp'
+        run: EMBEDDED_CI_DIR="$HOME/.cache/psp-ci" runtimelab/eng/embedded/psp/ci-setup.sh
+
+      - name: Build the ${{ matrix.name }} shell
+        run: tools/ci/console.sh ${{ matrix.console }}

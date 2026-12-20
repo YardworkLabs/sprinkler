@@ -1,0 +1,33 @@
+name: Engine
+description: Checks out the private engine submodule with its Twine and Lumen submodules, through the read-only deploy keys.
+
+inputs:
+  backyard-key:
+    description: The deploy key of YardworkLabs/backyard
+    required: true
+  twine-key:
+    description: The deploy key of YardworkLabs/twine
+    required: true
+
+runs:
+  using: composite
+  steps:
+    # Each key's comment names its repository, so the agent maps https://github.com/<repository> to that key.
+    - uses: webfactory/ssh-agent@e83874834305fe9a4a2997156cb26c5de65a8555 # v0.10.0
+      with:
+        ssh-private-key: |
+          ${{ inputs.backyard-key }}
+          ${{ inputs.twine-key }}
+
+    - name: Check out the engine, Twine and Lumen
+      shell: bash
+      run: |
+        echo 'github.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl' >"$RUNNER_TEMP/known_hosts"
+        export GIT_SSH_COMMAND="ssh -o UserKnownHostsFile=$RUNNER_TEMP/known_hosts -o StrictHostKeyChecking=yes"
+        # In a container job git runs as root in a checkout that the runner's user owns.
+        git config --global --add safe.directory '*'
+        git submodule update --init --depth 1 engine
+        # The engine points Twine at its upstream; the deploy key reads the YardworkLabs fork.
+        git -C engine submodule init twine third_party/lumen
+        git -C engine config submodule.twine.url https://github.com/YardworkLabs/twine.git
+        git -C engine submodule update --depth 1 twine third_party/lumen
