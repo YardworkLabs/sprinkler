@@ -68,11 +68,6 @@ spec="$psp_rust/mipsel-psp-o32.json"
 [ -f "$spec" ] && [ "$(cat "$psp_rust/stamp" 2>/dev/null)" = "$("$root/tools/psp/build-std.sh" --stamp)" ] || "$root/tools/psp/build-std.sh" >/dev/null ||
   die "could not prepare std's sources (tools/psp/build-std.sh)"
 
-project_show() {
-  if [ -n "${EMBER:-}" ]; then "$EMBER" project show "$1"
-  else (cd "$engine" && cargo run -q --locked -p ember -- project show "$1")
-  fi
-}
 project_json="$(project_show "$project")" || die "could not read the project $project"
 project_vars="$(python3 -c '
 import json, shlex, sys
@@ -163,7 +158,7 @@ if [ "${#asset_roots[@]}" -gt 0 ]; then
   python3 "$engine/tools/player-assets.py" --out "$game" "${asset_roots[@]}"
   step "assets: $(find "$game" -type f ! -name EBOOT.PBP | wc -l | tr -d ' ') file(s) from ${asset_roots[*]}"
 fi
-cp "$project_file" "$game/project.emproj"
+console_copy_project "$project_file" "$game/project.emproj"
 [ ! -f "$work/THIRD_PARTY_NOTICES" ] || cp "$work/THIRD_PARTY_NOTICES" "$game/THIRD_PARTY_NOTICES"
 step "$title"
 echo "==> $game/EBOOT.PBP ($(du -h "$game/EBOOT.PBP" | cut -f1))"

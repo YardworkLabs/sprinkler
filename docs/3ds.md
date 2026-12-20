@@ -31,6 +31,8 @@ Or run the script with options the engine does not forward:
 tools/3ds/build-3dsx.sh --script /abs/Game.a --project Game.emproj --out out/3ds
 ```
 
+The build sets `EMBER_TARGET_PLATFORM=3ds` so the engine reads the project's 3DS settings. The package includes only the [supported features](building.md#engine-features-on-consoles) the project selects.
+
 | Option | Use it to |
 |---|---|
 | `--cia` | Also build `<Name>.cia`. The project id sets its unique ID |

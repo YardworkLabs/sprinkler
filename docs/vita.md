@@ -7,7 +7,7 @@ This page is for maintainers who package a game as a Vita `.vpk` and for contrib
 | Need | Use it to |
 |---|---|
 | VitaSDK in `VITASDK` (default `/usr/local/vitasdk`) | Provide `arm-vita-eabi-gcc`, `vita-elf-create`, `vita-make-fself`, `vita-mksfoex`, and `vita-pack-vpk` |
-| `git` and network access (only with `net` features) | Fetch a pinned revision of `ring` for the build |
+| `git` and network access (only with networking features) | Fetch a pinned revision of `ring` for the build |
 | `git`, `cmake`, a C++ compiler, and network access (only for shaders) | Build the shader compiler |
 
 The shared requirements are in [Build a game for a console](building.md#requirements).
@@ -35,7 +35,7 @@ tools/vita/build-vpk.sh --script /abs/Game.a --project Game.emproj --out out/vit
 
 Set `EMBER_VITA_ICON` to a PNG to ship it as `sce_sys/icon0.png`.
 
-When the project uses `net`, `net-http`, `sync`, or `sync-transport`, the script patches `ring` to a pinned revision from `github.com/briansmith/ring`. It writes a lockfile to `<out>/build/Cargo.lock` and leaves the repository `Cargo.lock` alone.
+When the project uses `net`, `net-http`, `sync`, `sync-transport`, `groups`, `instances`, `parties`, or `realm`, the script patches `ring` to a pinned revision from `github.com/briansmith/ring`. It writes a lockfile to `<out>/build/Cargo.lock` and leaves the repository `Cargo.lock` alone.
 
 The VPK holds `eboot.bin`, `param.sfo`, the assets, `project.emproj`, and `THIRD_PARTY_NOTICES`. Assets are read from `app0:/` on the console and saves go to `ux0:data`.
 

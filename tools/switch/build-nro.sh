@@ -82,11 +82,6 @@ console_require_nightly
 std_sources="$("$here/setup.sh")" || die "could not prepare std's sources (tools/switch/setup.sh)"
 cache="$(dirname "$std_sources")"
 
-project_show() {
-  if [ -n "${EMBER:-}" ]; then "$EMBER" project show "$1"
-  else (cd "$engine" && cargo run -q --locked -p ember -- project show "$1")
-  fi
-}
 project_json="$(project_show "$project")" || die "could not read the project $project"
 project_vars="$(python3 -c '
 import json, shlex, sys
@@ -192,7 +187,7 @@ if [ "${#asset_roots[@]}" -gt 0 ]; then
   python3 "$engine/tools/player-assets.py" --out "$romfs" "${asset_roots[@]}"
   step "assets: $(find "$romfs" -type f | wc -l | tr -d ' ') file(s) from ${asset_roots[*]}"
 fi
-cp "$project_file" "$romfs/project.emproj"
+console_copy_project "$project_file" "$romfs/project.emproj"
 [ ! -f "$work/THIRD_PARTY_NOTICES" ] || cp "$work/THIRD_PARTY_NOTICES" "$romfs/THIRD_PARTY_NOTICES"
 [ -z "$dump_frames" ] || printf '%s\n' "$dump_frames" > "$romfs/dump-frames"
 [ -z "$fixed_dt" ] || printf '%s\n' "$fixed_dt" > "$romfs/fixed-dt"

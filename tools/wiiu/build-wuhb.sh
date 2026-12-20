@@ -83,11 +83,6 @@ done
 console_require_nightly
 [ -d "$__CARGO_TESTS_ONLY_SRC_ROOT/std" ] || "$root/tools/wiiu/setup.sh" >/dev/null || die "could not prepare std's sources (tools/wiiu/setup.sh)"
 
-project_show() {
-  if [ -n "${EMBER:-}" ]; then "$EMBER" project show "$1"
-  else (cd "$engine" && cargo run -q --locked -p ember -- project show "$1")
-  fi
-}
 project_json="$(project_show "$project")" || die "could not read the project $project"
 project_vars="$(python3 -c '
 import json, shlex, sys
@@ -170,7 +165,7 @@ if [ "${#asset_roots[@]}" -gt 0 ]; then
   python3 "$engine/tools/player-assets.py" --out "$content" "${asset_roots[@]}"
   step "assets: $(find "$content" -type f | wc -l | tr -d ' ') file(s) from ${asset_roots[*]}"
 fi
-cp "$project_file" "$content/project.emproj"
+console_copy_project "$project_file" "$content/project.emproj"
 [ ! -f "$work/THIRD_PARTY_NOTICES" ] || cp "$work/THIRD_PARTY_NOTICES" "$content/THIRD_PARTY_NOTICES"
 bundle=(--content="$content" --name="$project_label" --short-name="$project_label")
 if [ -n "${EMBER_WIIU_ICON:-}" ]; then

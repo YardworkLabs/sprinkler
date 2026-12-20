@@ -66,11 +66,6 @@ for tool in vita-elf-create vita-make-fself vita-mksfoex vita-pack-vpk; do
 done
 console_require_nightly
 
-project_show() {
-  if [ -n "${EMBER:-}" ]; then "$EMBER" project show "$1"
-  else (cd "$engine" && cargo run -q --locked -p ember -- project show "$1")
-  fi
-}
 project_json="$(project_show "$project")" || die "could not read the project $project"
 project_vars="$(python3 -c '
 import json, shlex, sys
@@ -118,7 +113,7 @@ else
   features="$features_arg"
 fi
 features="$(console_features Vita "$features")"
-supported='world|partition|components|nav|box2d|box3d|net|net-http|sync|sync-transport'
+supported="world|partition|components|nav|box2d|box3d|$console_network_features"
 unsupported="$(printf '%s\n' "${features//,/$'\n'}" | grep -vxE "($supported)?" | paste -sd, - || true)"
 [ -z "$unsupported" ] || die "the Vita build has no $unsupported (it has ${supported//|/, })"
 rm -f "$work/THIRD_PARTY_NOTICES"
@@ -140,7 +135,7 @@ export EMBER_VITA_DUMP_FRAMES="$dump_frames"
 
 ring_rev=584e9f16ed70a591cc549c1caea3a9e470d5c44c
 ring=()
-if [[ ",$features," =~ ,(net|net-http|sync|sync-transport), ]]; then
+if [[ ",$features," =~ ,($console_network_features), ]]; then
   lock="$work/Cargo.lock"
   ring=(--config "resolver.lockfile-path=\"$lock\""
     --config 'patch.crates-io.ring.git="https://github.com/briansmith/ring"' --config "patch.crates-io.ring.rev=\"$ring_rev\"")
@@ -181,7 +176,7 @@ if [ "${#asset_roots[@]}" -gt 0 ]; then
   python3 "$engine/tools/player-assets.py" --out "$staged" "${asset_roots[@]}"
   step "assets: $(find "$staged" -type f | wc -l | tr -d ' ') file(s) from ${asset_roots[*]}"
 fi
-cp "$project_file" "$staged/project.emproj"
+console_copy_project "$project_file" "$staged/project.emproj"
 [ ! -f "$work/THIRD_PARTY_NOTICES" ] || cp "$work/THIRD_PARTY_NOTICES" "$staged/THIRD_PARTY_NOTICES"
 if [ -n "${EMBER_VITA_ICON:-}" ]; then
   [ -f "$EMBER_VITA_ICON" ] || die "no icon $EMBER_VITA_ICON"

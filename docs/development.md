@@ -14,7 +14,7 @@ This page is for contributors who change Sprinkler. It covers the repository lay
 |---|---|
 | `targets/<console>/` | The target descriptor `target.toml`, the launcher `ember-target-<console>`, and for most consoles the shell crate (`Cargo.toml`, `build.rs`, `src/`, C `shim/`). `targets/gamecube/` has only a descriptor and a launcher, because it reuses the Wii shell |
 | `tools/<console>/` | The build scripts, the patches for `std` and `libc`, the target specs, and the shader scripts |
-| `tools/consoles.sh` | Shared shell code: the pinned nightly name, the `rust-src` check, and the feature filter |
+| `tools/consoles.sh` | The pinned nightly name, the `rust-src` check, the feature filter, and the helpers that read and package the project |
 | `crates/ember-target-console` | The launcher program every target runs, and the console requirement checks |
 | `crates/ember-host` | The runtime that device shells build on |
 | `crates/ember-quad2d` | The 2D draw list as quads, for shells without wgpu |
@@ -124,7 +124,7 @@ Never edit the generated file by hand. Change the interface description in the e
 | Variable | Use it to |
 |---|---|
 | `EMBER_TARGET_PATH` | Point the engine at `<sprinkler>/targets` |
-| `EMBER_ROOT` | Make the scripts run `cargo`, `env.sh`, and `player-assets.py` from another engine checkout than `engine/`. The shells always compile against `engine/` |
+| `EMBER_ROOT` | Make the scripts run `cargo`, `env.sh`, `player-assets.py`, and `player-project.sh` from another engine checkout than `engine/`. The shells always compile against `engine/` |
 | `EMBER_TOOLCHAINS` | Choose where patched `std` sources and tool caches live. The default is `~/.cache/ember` |
 
 The other variables are per console and are on the console pages.

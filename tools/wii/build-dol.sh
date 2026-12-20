@@ -94,11 +94,6 @@ done
 console_require_nightly
 std_sources="$("$root/tools/wii/setup.sh")" || die "could not prepare std's sources (tools/wii/setup.sh)"
 
-project_show() {
-  if [ -n "${EMBER:-}" ]; then "$EMBER" project show "$1"
-  else (cd "$engine" && cargo run -q --locked -p ember -- project show "$1")
-  fi
-}
 project_json="$(project_show "$project")" || die "could not read the project $project"
 project_vars="$(python3 -c '
 import json, shlex, sys
@@ -163,7 +158,7 @@ fi
 pack="$work/$name.empak"
 rm -rf "$work/project" "$pack"
 mkdir -p "$work/project"
-cp "$project_file" "$work/project/project.emproj"
+console_copy_project "$project_file" "$work/project/project.emproj"
 (cd "$engine" && cargo run -q --locked --release -p ember-pack -- create --player "$pack" "$work/project" ${asset_roots[@]+"${asset_roots[@]}"}) ||
   die "could not pack the assets"
 step "pack: $(du -h "$pack" | cut -f1) from ${asset_roots[*]+${asset_roots[*]}}"

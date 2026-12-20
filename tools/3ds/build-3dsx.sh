@@ -84,6 +84,7 @@ done
 . "$engine/tools/env.sh"
 # shellcheck source=../consoles.sh
 . "$root/tools/consoles.sh"
+export EMBER_TARGET_PLATFORM=3ds
 
 die() { echo "build-3dsx.sh: $*" >&2; exit 1; }
 step() { echo "==> $*"; }
@@ -123,11 +124,6 @@ if [ "$cia" = 1 ]; then
 fi
 console_require_nightly
 
-project_show() {
-  if [ -n "${EMBER:-}" ]; then "$EMBER" project show "$1"
-  else (cd "$engine" && cargo run -q --locked -p ember -- project show "$1")
-  fi
-}
 project_json="$(project_show "$project")" || die "could not read the project $project"
 project_vars="$(python3 -c '
 import json, shlex, sys
@@ -176,8 +172,9 @@ else
   features="$features_arg"
 fi
 features="$(console_features 3DS "$features")"
-unsupported="$(printf '%s\n' "${features//,/$'\n'}" | grep -vxE '(world|partition|components|nav|box2d|box3d|net|net-http|sync|sync-transport)?' | paste -sd, - || true)"
-[ -z "$unsupported" ] || die "the 3DS build has no $unsupported (it has world, partition, components, nav, box2d, box3d, net and sync)"
+supported="world|partition|components|nav|box2d|box3d|$console_network_features"
+unsupported="$(printf '%s\n' "${features//,/$'\n'}" | grep -vxE "($supported)?" | paste -sd, - || true)"
+[ -z "$unsupported" ] || die "the 3DS build has no $unsupported (it has ${supported//|/, })"
 if [ "$cook" != none ] && [[ " $cook " != *" --no-lz4 "* ]]; then
   features="${features:+$features,}seek-lz4"
   if [[ " $cook " == *" --indexed "* ]]; then
@@ -246,7 +243,7 @@ if [ "${#asset_roots[@]}" -gt 0 ]; then
     step "textures: $cooked"
   fi
 fi
-cp "$project_file" "$romfs/project.emproj"
+console_copy_project "$project_file" "$romfs/project.emproj"
 [ ! -f "$work/THIRD_PARTY_NOTICES" ] || cp "$work/THIRD_PARTY_NOTICES" "$romfs/THIRD_PARTY_NOTICES"
 step "project settings from $project_file"
 
