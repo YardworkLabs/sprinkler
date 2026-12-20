@@ -1,0 +1,71 @@
+name: Bug report
+description: A build fails, a package does not run, or a console behaves wrongly.
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Search the [open issues](https://github.com/YardworkLabs/sprinkler/issues) first. Do not attach keys, firmware, or other copyrighted files. Logs contain local paths; replace anything private.
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened
+      description: What did you do, and what went wrong? Paste the error text if there is one.
+    validations:
+      required: true
+  - type: textarea
+    id: command
+    attributes:
+      label: Command
+      description: The exact `ember package` command or build script command.
+      placeholder: ember package --project Game.emproj --target switch --out out/switch
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected result
+      description: What should have happened instead?
+  - type: dropdown
+    id: console
+    attributes:
+      label: Console
+      options:
+        - Nintendo 3DS
+        - PSP
+        - PS Vita
+        - Wii
+        - GameCube
+        - Wii U
+        - Nintendo Switch
+        - Not console specific
+    validations:
+      required: true
+  - type: dropdown
+    id: where
+    attributes:
+      label: Where it runs
+      options:
+        - Real hardware
+        - Emulator
+        - It fails at build time
+    validations:
+      required: true
+  - type: input
+    id: commit
+    attributes:
+      label: Sprinkler commit
+      description: Output of `git rev-parse --short HEAD`, and of `git -C engine rev-parse --short HEAD`.
+    validations:
+      required: true
+  - type: input
+    id: os
+    attributes:
+      label: Host operating system and CPU
+      placeholder: macOS 15 arm64, Ubuntu 24.04 x64
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Log output
+      description: Paste the build or run output inside a code block.
+      render: shell

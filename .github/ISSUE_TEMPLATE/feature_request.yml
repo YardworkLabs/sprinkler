@@ -1,0 +1,38 @@
+name: Feature request
+description: Suggest a new console or an improvement to an existing target.
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Search the [open issues](https://github.com/YardworkLabs/sprinkler/issues) first. A change to the engine itself belongs in the engine repository.
+  - type: dropdown
+    id: kind
+    attributes:
+      label: Kind
+      options:
+        - New console
+        - Improvement to an existing console
+        - Build scripts or tooling
+        - Documentation
+    validations:
+      required: true
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem
+      description: What are you trying to do, and what gets in the way today?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposal
+      description: How should it work? For a new console, name the toolchain, the homebrew SDK, and what an emulator or a device can run.
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives
+      description: Workarounds you use now.
