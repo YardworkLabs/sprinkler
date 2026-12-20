@@ -18,7 +18,7 @@ fi
 [ -n "${PSPDEV:-}" ] || die "PSPDEV is not set (the pspdev installation)"
 SYS="$O32/psp"
 for file in bin/psp-o32-clang bin/psp-o32-link psp/lib/o32-prx.specs psp/sdk/lib/linkfile.prx psp/sdk/lib/prxexports.o; do
-  [ -e "$O32/$file" ] || die "no $file in $O32 (build the sysroot with eng/psp/build-o32-sysroot.sh)"
+  [ -e "$O32/$file" ] || die "no $file in $O32 (build the sysroot with eng/embedded/psp/build-o32-sysroot.sh from GerardSmit/runtimelab)"
 done
 export PATH="$PSPDEV/bin:$PATH"
 command -v psp-ar >/dev/null || die "no psp-ar in $PSPDEV/bin"
