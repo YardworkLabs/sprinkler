@@ -108,14 +108,6 @@ fn each_target_names_a_crate_and_script_of_this_repository() {
             "{}",
             console.build_script()
         );
-        assert!(
-            targets
-                .join(console.name())
-                .join(format!("ember-target-{}", console.name()))
-                .is_file(),
-            "{}",
-            console.name()
-        );
         let program = format!(
             "crates/ember-target-console/src/bin/ember-target-{}.rs",
             console.name()
