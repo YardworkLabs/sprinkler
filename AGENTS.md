@@ -90,10 +90,12 @@ Code behind a console `cfg` only compiles in a console build. If you cannot buil
 - Write the minimum code that solves the problem. No speculative abstractions, no features nobody asked for, no configuration for hypothetical needs.
 - Surgical diffs. Touch only what the task requires. No drive-by reformatting, renames, or "improvements".
 - Read the neighboring code first and match it. Rust looks like Rust, shell looks like the scripts beside it, C matches the shim it joins.
-- Comments explain non-obvious why. They never restate the code. No banner comments, no commented-out code.
+- Add no comments, in Rust, C, shell or any other code. Let names and small functions carry the meaning, and put the reasoning in the PR description. The only comments allowed are:
+  - `// SAFETY:` comments, which every `unsafe` block needs.
+  - Tool directives such as `rustfmt::skip`, license headers and generated-file markers.
+  - Doc comments that a tool reads.
 - No defensive layers around things that cannot fail. Let errors propagate unless there is a real recovery path.
 - No dead code and no `TODO: implement` placeholders.
-- Give every `unsafe` block a `// SAFETY:` comment.
 - Keep behavior that more than one console needs in the shared crates, not in a shell.
 - Do not name a game or a project in code, docs, tests, or commit messages.
 - Shell scripts use `set -euo pipefail`, quote expansions, and stop with a message that says what is missing and how to fix it.
