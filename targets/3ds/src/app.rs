@@ -187,6 +187,7 @@ pub fn run() -> i32 {
             thread.name().unwrap_or("unnamed"),
             thread.id()
         );
+        sys::flush_log();
     });
     log::info!("ember-3ds {} starting", env!("CARGO_PKG_VERSION"));
     // SAFETY: called once, before any other shim call.

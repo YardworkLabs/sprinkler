@@ -66,6 +66,7 @@ pub const AUDIO_NO_THREAD: i32 = -2;
 unsafe extern "C" {
     pub fn e3ds_log_init();
     pub fn e3ds_log_open(dir: *const c_char);
+    pub fn e3ds_log_flush();
     pub fn e3ds_init() -> i32;
     pub fn e3ds_exit();
     pub fn e3ds_main_loop() -> i32;
@@ -110,6 +111,11 @@ pub fn open_log(dir: &Path) {
     };
     // SAFETY: `dir` is a NUL-terminated string that outlives the call.
     unsafe { e3ds_log_open(dir.as_ptr()) }
+}
+
+pub fn flush_log() {
+    // SAFETY: the shim locks the log itself.
+    unsafe { e3ds_log_flush() }
 }
 
 #[cfg(feature = "render3d")]
