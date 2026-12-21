@@ -109,13 +109,23 @@ static u8 resumed;
 static u16 target_length = GSP_SCREEN_HEIGHT_TOP;
 
 #define LOG_EARLY_SIZE 8192
+#define LOG_BATCH_SIZE 8192
+#define LOG_WRITER_STACK (16 * 1024)
+#define LOG_WRITER_PRIORITY 0x3f
 
 static LightLock log_lock;
+static LightLock log_io;
 static int log_fd = -1;
 static bool log_open_tried;
 static bool log_mid_line;
 static char log_early[LOG_EARLY_SIZE];
 static size_t log_early_len;
+static char log_batches[2][LOG_BATCH_SIZE];
+static unsigned log_filling;
+static size_t log_batch_len;
+static Thread log_writer;
+static LightEvent log_wake;
+static bool log_stop;
 
 static void log_file_write(const char* text, size_t len) {
 	if (log_fd >= 0) {
@@ -135,12 +145,34 @@ static void log_file_sync(void) {
 	}
 }
 
-static void log_write(const char* text, size_t len, bool line) {
-	if (len == 0) {
-		return;
+static void log_drain(void) {
+	if (log_batch_len > 0) {
+		log_file_write(log_batches[log_filling], log_batch_len);
+		log_batch_len = 0;
 	}
-	svcOutputDebugString(text, (s32)len);
-	LightLock_Lock(&log_lock);
+}
+
+static bool log_queue(const char* text, size_t len, bool line) {
+	size_t lead = line && log_mid_line;
+	if (!log_writer || log_batch_len + lead + len + line > LOG_BATCH_SIZE) {
+		return false;
+	}
+	char* at = log_batches[log_filling] + log_batch_len;
+	if (lead) {
+		*at++ = '\n';
+	}
+	memcpy(at, text, len);
+	at += len;
+	if (line) {
+		*at++ = '\n';
+	}
+	log_batch_len = (size_t)(at - log_batches[log_filling]);
+	log_mid_line = !line && text[len - 1] != '\n';
+	return true;
+}
+
+static void log_write_now(const char* text, size_t len, bool line) {
+	log_drain();
 	char joined[512];
 	size_t extra = (line && log_mid_line) + line;
 	if (len + extra <= sizeof joined) {
@@ -163,17 +195,54 @@ static void log_write(const char* text, size_t len, bool line) {
 			log_file_write("\n", 1);
 		}
 	}
-	if (line || memchr(text, '\n', len) != NULL) {
-		log_file_sync();
-	}
+	log_file_sync();
 	log_mid_line = !line && text[len - 1] != '\n';
+}
+
+static void log_write(const char* text, size_t len, bool line, bool now) {
+	if (len == 0) {
+		return;
+	}
+	svcOutputDebugString(text, (s32)len);
+	if (!now) {
+		LightLock_Lock(&log_lock);
+		bool queued = log_queue(text, len, line);
+		LightLock_Unlock(&log_lock);
+		if (queued) {
+			LightEvent_Signal(&log_wake);
+			return;
+		}
+	}
+	LightLock_Lock(&log_io);
+	LightLock_Lock(&log_lock);
+	log_write_now(text, len, line);
 	LightLock_Unlock(&log_lock);
+	LightLock_Unlock(&log_io);
+}
+
+static void log_writer_main(void* unused) {
+	(void)unused;
+	while (!__atomic_load_n(&log_stop, __ATOMIC_ACQUIRE)) {
+		LightEvent_Wait(&log_wake);
+		LightLock_Lock(&log_io);
+		LightLock_Lock(&log_lock);
+		const char* batch = log_batches[log_filling];
+		size_t len = log_batch_len;
+		log_filling ^= 1;
+		log_batch_len = 0;
+		LightLock_Unlock(&log_lock);
+		if (len > 0) {
+			log_file_write(batch, len);
+			log_file_sync();
+		}
+		LightLock_Unlock(&log_io);
+	}
 }
 
 static ssize_t log_stderr_write(struct _reent* r, void* fd, const char* text, size_t len) {
 	(void)r;
 	(void)fd;
-	log_write(text, len, false);
+	log_write(text, len, false, true);
 	return (ssize_t)len;
 }
 
@@ -184,6 +253,8 @@ static const devoptab_t log_stderr_tab = {
 
 void e3ds_log_init(void) {
 	LightLock_Init(&log_lock);
+	LightLock_Init(&log_io);
+	LightEvent_Init(&log_wake, RESET_ONESHOT);
 	devoptab_list[STD_ERR] = &log_stderr_tab;
 	setvbuf(stderr, NULL, _IONBF, 0);
 }
@@ -196,6 +267,7 @@ static bool log_path(char* out, size_t size, const char* dir, const char* name) 
 void e3ds_log_open(const char* dir) {
 	char path[256], previous[256];
 	struct stat existing;
+	LightLock_Lock(&log_io);
 	LightLock_Lock(&log_lock);
 	if (log_fd < 0 && !log_open_tried) {
 		log_open_tried = true;
@@ -212,15 +284,38 @@ void e3ds_log_open(const char* dir) {
 				log_early_len = 0;
 				log_file_write(log_early, early);
 				log_file_sync();
+				log_writer = threadCreate(log_writer_main, NULL, LOG_WRITER_STACK, LOG_WRITER_PRIORITY, 0, false);
 			}
 		}
 	}
 	LightLock_Unlock(&log_lock);
+	LightLock_Unlock(&log_io);
+}
+
+void e3ds_log_flush(void) {
+	LightLock_Lock(&log_io);
+	LightLock_Lock(&log_lock);
+	log_drain();
+	log_file_sync();
+	LightLock_Unlock(&log_lock);
+	LightLock_Unlock(&log_io);
 }
 
 static void log_close(void) {
 	LightLock_Lock(&log_lock);
+	Thread writer = log_writer;
+	log_writer = NULL;
+	LightLock_Unlock(&log_lock);
+	if (writer) {
+		__atomic_store_n(&log_stop, true, __ATOMIC_RELEASE);
+		LightEvent_Signal(&log_wake);
+		threadJoin(writer, U64_MAX);
+		threadFree(writer);
+	}
+	LightLock_Lock(&log_io);
+	LightLock_Lock(&log_lock);
 	if (log_fd >= 0) {
+		log_drain();
 		if (log_mid_line) {
 			log_file_write("\n", 1);
 		}
@@ -231,6 +326,7 @@ static void log_close(void) {
 		}
 	}
 	LightLock_Unlock(&log_lock);
+	LightLock_Unlock(&log_io);
 }
 
 static C3D_RenderTarget* create_top_target(void) {
@@ -312,7 +408,7 @@ int e3ds_main_loop(void) {
 }
 
 void e3ds_debug(const char* text, size_t len) {
-	log_write(text, len, true);
+	log_write(text, len, true, false);
 }
 
 void e3ds_memory(E3dsMemory* out) {
