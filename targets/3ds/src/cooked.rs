@@ -2,7 +2,7 @@
 mod animation;
 
 #[cfg(feature = "seek-lz4")]
-const OPEN_SHEETS: usize = 2;
+const OPEN_SHEETS: usize = 8;
 
 #[derive(Default)]
 pub struct Stream {
@@ -157,6 +157,9 @@ impl Stream {
 
     #[cfg(feature = "seek-lz4")]
     fn sheet(&mut self, path: PathBuf) -> io::Result<&mut Asset> {
+        if let Some((_, front)) = self.sheets.first_mut().filter(|(open, _)| *open != path) {
+            front.release_buffers();
+        }
         if let Some(at) = self.sheets.iter().position(|(open, _)| *open == path) {
             self.sheets[..=at].rotate_right(1);
         } else {

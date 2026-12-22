@@ -52,6 +52,14 @@ It first runs before the heaps exist, so it must not allocate. It runs again at 
 
 Draws flagged `NoCull` that are out of view are not drawn. Their textures and meshes are written in slices, about 3 ms a frame. A frame that runs late begins the next one without waiting for another refresh.
 
+A mesh of 4,096 or more vertices without a skin or morph targets keeps its vertices only on the GPU once it is uploaded. That can happen before it is first seen. From then on, script calls that need the vertices log a warning and fail:
+
+- Reading, cloning or updating the mesh, and recomputing its normals.
+- Making a mesh or hull collider, cloth or a toon outline from it.
+- Transforming, subdividing or partitioning it, or baking a pose.
+
+`Mesh.Info` still works, but counts no vertices. Make colliders and copies before you put the mesh in the scene. To change it later, create a new mesh and destroy the old one.
+
 ### Cooking assets
 
 `--cook` runs `ember-3ds-cook` (from the `ember-3ds-texture` crate) over a staged copy of the assets. Textures become a header plus a `.pica` file of GPU texels. `.bin` and `.dat` files become seekable 32 KiB LZ4 blocks, and `--no-lz4` keeps them as they are. List every option with:

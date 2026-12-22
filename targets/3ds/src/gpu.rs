@@ -245,6 +245,7 @@ impl Renderer {
         #[cfg(feature = "render3d")]
         if let Some(scene) = &mut self.scene {
             scene.draw(engine, &mut self.gpu, &mut self.cache, self.white.0);
+            scene.release_meshes(&mut engine.assets);
         }
         if let Some(ui) = engine.services.get_mut::<Ui>() {
             let (paint, atlas) = ui.paint_frame_with_atlas();
