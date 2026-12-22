@@ -41,7 +41,15 @@ impl Gpu for Pica {
     fn image(&self, data: &TextureData) -> Option<(Layout, Format)> {
         match cooked::header(data) {
             Some(header) => Some((cooked::layout(&header), texture::format(header.format))),
-            None => rgba8(data).then(|| (texture::layout(data.width, data.height), Format::Rgba8)),
+            None => rgba8(data).then(|| {
+                (
+                    texture::layout(data.width, data.height),
+                    texture::upload_format(
+                        data,
+                        matches!(option_env!("EMBER_3DS_16BIT_IMAGES"), Some("1")),
+                    ),
+                )
+            }),
         }
     }
 
