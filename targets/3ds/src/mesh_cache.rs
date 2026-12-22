@@ -6,7 +6,7 @@ use ember_mesh3d::cache::Colors;
 use crate::cut::{Corners, Cut, Grid, Part};
 
 pub const EVICT_EVERY_FRAMES: u64 = 60;
-const SLICE: usize = 256;
+pub(crate) const SLICE: usize = 256;
 const WAITING: usize = 8192;
 const LARGE: usize = 4096;
 

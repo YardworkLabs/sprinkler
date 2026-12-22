@@ -38,6 +38,10 @@ const WARM_TIME: Duration = Duration::from_millis(3);
 const STAGING: usize = 64 << 10;
 const COPY_UNIT: usize = 16;
 const PART_VERTICES: usize = STAGING / size_of::<Vertex>() / 4 * 4;
+const _: () = assert!(
+    (cache::SLICE * size_of::<Vertex>()).is_multiple_of(COPY_UNIT)
+        && (PART_VERTICES * size_of::<Vertex>()).is_multiple_of(COPY_UNIT)
+);
 
 struct MeshMemory {
     staging: *mut u8,
@@ -51,7 +55,7 @@ impl MeshMemory {
         // SAFETY: `start` is within the allocation of `len` values at `base`.
         self.part = (unsafe { base.add(start) }.cast(), size_of::<T>());
         // SAFETY: a half of the staging buffer, `STAGING` bytes and aligned for any vertex or index, which the
-        // GPU no longer reads (see the top).
+        // GPU no longer reads, because `written` waits for its copy.
         unsafe { std::slice::from_raw_parts_mut(self.staging.add(self.half * STAGING).cast(), len) }
     }
 }
@@ -123,7 +127,8 @@ impl cache::Gpu for MeshMemory {
         let (to, size) = self.part;
         let bytes = len * size;
         // SAFETY: the half `part` handed out, and the mesh memory it goes to, which mesh_alloc rounded up to
-        // whole copy units; this runs outside a frame (see the top).
+        // whole copy units. The copy starts on one too, because slices and parts are whole units long. Meshes are
+        // written before the frame begins, and the call returns once the copy is done.
         unsafe {
             let from = self.staging.add(self.half * STAGING);
             r3d::GSPGPU_FlushDataCache(from.cast(), bytes as u32);

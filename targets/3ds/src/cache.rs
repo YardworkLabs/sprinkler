@@ -133,7 +133,6 @@ pub struct TextureCache<T> {
     warned_glyphs: bool,
     budget: usize,
     resident: usize,
-    peak: usize,
 }
 
 impl<T> Default for TextureCache<T> {
@@ -147,7 +146,6 @@ impl<T> Default for TextureCache<T> {
             warned_glyphs: false,
             budget: usize::MAX,
             resident: 0,
-            peak: 0,
         }
     }
 }
@@ -155,14 +153,6 @@ impl<T> Default for TextureCache<T> {
 impl<T: Copy> TextureCache<T> {
     pub fn set_budget(&mut self, bytes: usize) {
         self.budget = bytes;
-    }
-
-    pub fn resident(&self) -> (usize, usize) {
-        (self.resident, self.budget)
-    }
-
-    pub fn take_peak(&mut self) -> usize {
-        std::mem::replace(&mut self.peak, self.resident)
     }
 
     pub fn begin_frame<G: Gpu<Texture = T>>(&mut self, gpu: &mut G, assets: &AssetStore) {
@@ -420,7 +410,6 @@ impl<T: Copy> TextureCache<T> {
             }
         })?;
         self.resident += bytes;
-        self.peak = self.peak.max(self.resident);
         Some(texture)
     }
 
@@ -1033,7 +1022,7 @@ mod tests {
             (
                 cache.warm(&mut gpu, &assets, warmed, 0),
                 gpu.live.len(),
-                cache.resident().0
+                cache.resident
             ),
             (None, 1, 256)
         );

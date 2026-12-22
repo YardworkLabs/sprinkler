@@ -67,7 +67,8 @@ impl Gpu for Pica {
         tile: u32,
         bytes: Range<usize>,
     ) -> bool {
-        // SAFETY: the texture holds `layout` in `format`, and the GPU is not reading it (see the top).
+        // SAFETY: the texture holds `layout` in `format`. The GPU is not reading it: the frame began once the last one was
+        // drawn, and its own commands are not submitted yet.
         let texels = unsafe {
             std::slice::from_raw_parts_mut(
                 sys::e3ds_texture_data(tex).cast::<u8>(),
