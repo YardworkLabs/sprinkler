@@ -24,14 +24,14 @@ u32 __ctru_linear_heap_size = (u32)EMBER3DS_LINEAR_MIB << 20;
 #ifdef EMBER3DS_APP_MIB
 _Static_assert(EMBER3DS_HEAP_MIB + EMBER3DS_LINEAR_MIB < EMBER3DS_APP_MIB, "the heaps fit in the memory mode");
 
-static bool app_memory_too_small(void) {
+__attribute__((weak)) bool e3ds_app_memory_too_small(void) {
 	return osGetMemRegionSize(MEMREGION_APPLICATION) < ((u32)EMBER3DS_APP_MIB << 20);
 }
 
 extern void __real___system_allocateHeaps(void);
 
 void __wrap___system_allocateHeaps(void) {
-	if (app_memory_too_small()) {
+	if (e3ds_app_memory_too_small()) {
 		__ctru_heap_size = 4u << 20;
 		__ctru_linear_heap_size = 2u << 20;
 	}
@@ -45,7 +45,7 @@ void __wrap___system_allocateHeaps(void) {
 #endif
 
 static int stop_when_app_memory_too_small(void) {
-	if (!app_memory_too_small()) return 0;
+	if (!e3ds_app_memory_too_small()) return 0;
 	gfxInitDefault();
 	consoleInit(GFX_TOP, NULL);
 	printf("\n  This version needs " EMBER3DS_SYSTEM_HINT "\n  (the %dMB memory mode; this system gives it %luMB).\n"
@@ -437,7 +437,12 @@ void e3ds_input(E3dsInput* out) {
 }
 
 void e3ds_frame_begin(u32 top_clear, C3D_Tex* white) {
-	C3D_FrameBegin(C3D_FRAME_SYNCDRAW);
+	static u32 refresh;
+	C3D_FrameBegin(0);
+	svcSleepThread(0);
+	while (gspIsPresentPending(GSP_SCREEN_TOP) || gspIsPresentPending(GSP_SCREEN_BOTTOM) || C3D_FrameCounter(0) == refresh)
+		gspWaitForAnyEvent();
+	refresh = C3D_FrameCounter(0);
 	C2D_Prepare();
 	C2D_TargetClear(top_target, top_clear);
 	C2D_SceneBegin(top_target);

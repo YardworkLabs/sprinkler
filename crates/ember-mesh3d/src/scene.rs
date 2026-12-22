@@ -114,6 +114,7 @@ pub struct Item {
     pub world: Mat4,
     pub skin: Option<Range>,
     pub surface: Surface,
+    pub in_view: bool,
     order: i32,
     depth: f32,
     sequence: u32,
@@ -233,7 +234,8 @@ pub fn collect(
         };
         let mut push = |instance: Mat4, color: Vec4| {
             let bounds = mesh.bounds.transformed(&(instance * anchor));
-            if culls && !frustum.sees(&bounds, !surface.far) {
+            let in_view = skin.is_some() || frustum.sees(&bounds, !surface.far);
+            if culls && !in_view {
                 scene.culled += 1;
                 return;
             }
@@ -251,6 +253,7 @@ pub fn collect(
                     color: surface.color * color,
                     ..surface
                 },
+                in_view,
                 order: d.render_order,
                 depth: -view.transform_point3(centre).z,
                 sequence: scene.items.len() as u32,
@@ -362,9 +365,9 @@ mod tests {
             scene
                 .items
                 .iter()
-                .map(|i| i.world.w_axis.z)
+                .map(|i| (i.world.w_axis.z, i.in_view))
                 .collect::<Vec<_>>(),
-            [-5.0, 5.0]
+            [(-5.0, true), (5.0, false)]
         );
         assert_eq!(scene.camera.view, Mat4::IDENTITY);
     }

@@ -55,7 +55,7 @@ impl Grid {
 pub(crate) struct Corners<'a, C> {
     pub mesh: &'a MeshData,
     pub color: C,
-    pub summed: Option<Vec<Vec3>>,
+    pub summed: Option<&'a [Vec3]>,
 }
 
 impl<C: Fn(ember_core::ember_gfx::Vec4) -> [u8; 4]> Corners<'_, C> {
@@ -84,7 +84,7 @@ impl<C: Fn(ember_core::ember_gfx::Vec4) -> [u8; 4]> Corners<'_, C> {
             normal: pack_normal(if m.normals.len() == p.len() {
                 m.normals[i]
             } else {
-                self.summed.as_ref().map_or(face, |summed| summed[i])
+                self.summed.map_or(face, |summed| summed[i])
             }),
         })
     }

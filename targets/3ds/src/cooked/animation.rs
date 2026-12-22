@@ -3,7 +3,7 @@ use std::io::{self, Read, Seek, SeekFrom};
 
 const INVALID: io::ErrorKind = io::ErrorKind::InvalidData;
 
-use ember_pack::blocks::decode;
+use crate::lz4::decode;
 
 #[derive(Default)]
 pub(super) struct Block {

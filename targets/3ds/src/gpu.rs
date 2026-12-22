@@ -1,4 +1,4 @@
-use std::ops::RangeInclusive;
+use std::ops::{Range, RangeInclusive};
 use std::path::Path;
 use std::time::{Duration, Instant};
 
@@ -17,6 +17,7 @@ use crate::sys::{self, C3dTex, State};
 use crate::{cooked, texture};
 
 const LINEAR_RESERVE: usize = 1 << 20;
+const COOKED_SLICE: usize = 32 << 10;
 
 struct Pica(cooked::Stream);
 
@@ -49,6 +50,14 @@ impl Gpu for Pica {
         cooked::tiles(&cooked::header(data)?)
     }
 
+    fn slice(&self, data: &TextureData, layout: Layout, format: Format) -> usize {
+        if cooked::header(data).is_some() {
+            COOKED_SLICE
+        } else {
+            layout.width as usize * 8 * format.texel_bytes()
+        }
+    }
+
     fn write_image(
         &mut self,
         tex: *mut C3dTex,
@@ -56,6 +65,7 @@ impl Gpu for Pica {
         format: Format,
         data: &TextureData,
         tile: u32,
+        bytes: Range<usize>,
     ) -> bool {
         // SAFETY: the texture holds `layout` in `format`, and the GPU is not reading it (see the top).
         let texels = unsafe {
@@ -67,16 +77,26 @@ impl Gpu for Pica {
         let written = match cooked::header(data) {
             Some(header) => self
                 .0
-                .read(Path::new(crate::ASSET_ROOT), &header, tile, texels)
+                .read(
+                    Path::new(crate::ASSET_ROOT),
+                    &header,
+                    tile,
+                    bytes.start,
+                    &mut texels[bytes.clone()],
+                )
                 .inspect_err(|e| log::warn!("{}: {e}", header.texels))
                 .is_ok(),
             None => {
-                texture::tile_image(data, layout, format, texels);
+                let row = |at: usize| (at / (layout.width as usize * format.texel_bytes())) as u32;
+                let rows = row(bytes.start)..row(bytes.end);
+                texture::tile_image(data, layout, format, rows, texels);
                 true
             }
         };
-        // SAFETY: as above.
-        unsafe { sys::e3ds_texture_flush(tex) };
+        if bytes.end == texels.len() {
+            // SAFETY: as above.
+            unsafe { sys::e3ds_texture_flush(tex) };
+        }
         written
     }
 

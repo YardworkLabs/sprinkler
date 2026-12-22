@@ -1,10 +1,15 @@
 #[cfg(feature = "animation-lz4")]
 mod animation;
 
+#[cfg(feature = "seek-lz4")]
+const OPEN_SHEETS: usize = 2;
+
 #[derive(Default)]
 pub struct Stream {
     #[cfg(feature = "animation-lz4")]
     block: animation::Block,
+    #[cfg(feature = "seek-lz4")]
+    sheets: Vec<(PathBuf, Asset)>,
 }
 
 use std::fs::File;
@@ -12,6 +17,8 @@ use std::io;
 #[cfg(not(feature = "seek-lz4"))]
 use std::io::{Read, Seek, SeekFrom};
 use std::path::Path;
+#[cfg(feature = "seek-lz4")]
+use std::path::PathBuf;
 use std::sync::Arc;
 
 use ember_3ds_texture::{Header, MAGIC};
@@ -20,6 +27,8 @@ use ember_asset::{
     TextureImportSettings, register_texture_format,
 };
 use ember_core::ember_gfx::{CompressedPayload, TextureData};
+#[cfg(feature = "seek-lz4")]
+use ember_pack::blocks::Asset;
 use ember_quad2d::texture::{Layout, Tiles};
 
 struct Cooked;
@@ -95,7 +104,10 @@ pub fn layout(header: &Header) -> Layout {
 }
 
 pub fn read_texels(root: &Path, header: &Header, tile: u32, out: &mut [u8]) -> io::Result<()> {
-    Stream::default().read(root, header, tile, out)
+    if out.len() != header.tile_bytes() {
+        return Err(io::ErrorKind::InvalidData.into());
+    }
+    Stream::default().read(root, header, tile, 0, out)
 }
 
 impl Stream {
@@ -104,24 +116,20 @@ impl Stream {
         root: &Path,
         header: &Header,
         tile: u32,
+        from: usize,
         out: &mut [u8],
     ) -> io::Result<()> {
-        let file = File::open(root.join(header.texels))?;
-        #[cfg(any(feature = "animation-lz4", not(feature = "seek-lz4")))]
-        let mut file = file;
+        let path = root.join(header.texels);
         #[cfg(feature = "animation-lz4")]
         if header.texels.ends_with(".pica.lz4") {
-            return animation::read(&mut self.block, &mut file, header, tile, out);
+            return animation::read(&mut self.block, &mut File::open(path)?, header, tile, out);
         }
         #[cfg(feature = "seek-lz4")]
         {
-            #[cfg(feature = "indexed-textures")]
-            let mut asset = ember_3ds_texture::indexed::open(file)?;
-            #[cfg(not(feature = "indexed-textures"))]
-            let mut asset = ember_pack::blocks::Asset::new(file)?;
-            let offset = u64::from(tile) * header.tile_bytes() as u64;
+            let asset = self.sheet(path)?;
+            let offset = u64::from(tile) * header.tile_bytes() as u64 + from as u64;
             if asset.len() != header.texel_bytes() as u64
-                || out.len() != header.tile_bytes()
+                || from + out.len() > header.tile_bytes()
                 || asset.read_at(offset, out)? != out.len()
             {
                 return Err(io::ErrorKind::InvalidData.into());
@@ -130,8 +138,9 @@ impl Stream {
         }
         #[cfg(not(feature = "seek-lz4"))]
         {
+            let mut file = File::open(path)?;
             let len = file.metadata()?.len();
-            if len != header.texel_bytes() as u64 || out.len() != header.tile_bytes() {
+            if len != header.texel_bytes() as u64 || from + out.len() > header.tile_bytes() {
                 return Err(io::Error::new(
                     io::ErrorKind::InvalidData,
                     format!(
@@ -140,9 +149,26 @@ impl Stream {
                     ),
                 ));
             }
-            file.seek(SeekFrom::Start(u64::from(tile) * out.len() as u64))?;
+            let offset = u64::from(tile) * header.tile_bytes() as u64 + from as u64;
+            file.seek(SeekFrom::Start(offset))?;
             file.read_exact(out)
         }
+    }
+
+    #[cfg(feature = "seek-lz4")]
+    fn sheet(&mut self, path: PathBuf) -> io::Result<&mut Asset> {
+        if let Some(at) = self.sheets.iter().position(|(open, _)| *open == path) {
+            self.sheets[..=at].rotate_right(1);
+        } else {
+            let file = File::open(&path)?;
+            #[cfg(feature = "indexed-textures")]
+            let asset = ember_3ds_texture::indexed::open(file)?;
+            #[cfg(not(feature = "indexed-textures"))]
+            let asset = Asset::with_decoder(file, ember_pack::blocks::MAGIC, crate::lz4::decode)?;
+            self.sheets.truncate(OPEN_SHEETS - 1);
+            self.sheets.insert(0, (path, asset));
+        }
+        Ok(&mut self.sheets[0].1)
     }
 }
 
@@ -234,6 +260,40 @@ mod tests {
         let mut tile = vec![0; sheet.tile_bytes()];
         read_texels(&dir, &sheet, 2, &mut tile).unwrap();
         assert_eq!(tile, texels[256..], "the third of three tiles");
+        #[cfg(feature = "seek-lz4")]
+        {
+            let mut stream = Stream::default();
+            for (tile, want) in [(2, 256), (0, 0), (1, 128)] {
+                let mut out = vec![0; sheet.tile_bytes()];
+                stream.read(&dir, &sheet, tile, 0, &mut out).unwrap();
+                assert_eq!(out, texels[want..want + 128]);
+                stream.read(&dir, &sheet, tile, 96, &mut out[..32]).unwrap();
+                assert_eq!(out[..32], texels[want + 96..want + 128], "the last band");
+                assert!(
+                    stream.read(&dir, &sheet, tile, 96, &mut out[..64]).is_err(),
+                    "past the tile"
+                );
+            }
+            assert_eq!(stream.sheets.len(), 1, "opened once for its three tiles");
+            let names: Vec<_> = (0..=OPEN_SHEETS).map(|i| format!("{i}.png.pica")).collect();
+            for (i, name) in names.iter().enumerate() {
+                std::fs::write(dir.join(name), [i as u8; 384]).unwrap();
+                let header = Header {
+                    texels: name,
+                    ..sheet
+                };
+                stream.read(&dir, &header, 1, 0, &mut tile).unwrap();
+                assert_eq!(tile, [i as u8; 128]);
+            }
+            let kept: Vec<_> = stream.sheets.iter().map(|(path, _)| path.clone()).collect();
+            let latest: Vec<_> = names[1..].iter().rev().map(|n| dir.join(n)).collect();
+            assert_eq!(kept, latest);
+            let gone = Header {
+                texels: "gone.png.pica",
+                ..sheet
+            };
+            assert!(stream.read(&dir, &gone, 0, 0, &mut tile).is_err());
+        }
         std::fs::remove_dir_all(&dir).unwrap();
     }
 }

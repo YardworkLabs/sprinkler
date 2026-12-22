@@ -1,10 +1,14 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, VecDeque};
 
 use ember_core::ember_gfx::{AssetStore, MeshData, MeshId, Vec3, Vec4};
+use ember_mesh3d::cache::Colors;
 
 use crate::cut::{Corners, Cut, Grid, Part};
 
 pub const EVICT_EVERY_FRAMES: u64 = 60;
+const SLICE: usize = 256;
+const WAITING: usize = 8192;
+const LARGE: usize = 4096;
 
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -27,7 +31,13 @@ pub fn unpack_normal(n: [i8; 3]) -> Vec3 {
 }
 
 pub fn write_vertices(mesh: &MeshData, color: impl Fn(Vec4) -> [u8; 4], out: &mut [Vertex]) {
-    write_vertices_from(mesh, color, summed_normals(mesh).as_deref(), 0, out);
+    write_vertices_from(
+        mesh,
+        &Colors::for_mesh(mesh, color),
+        summed_normals(mesh).as_deref(),
+        0,
+        out,
+    );
 }
 
 pub(crate) fn summed_normals(mesh: &MeshData) -> Option<Vec<Vec3>> {
@@ -48,25 +58,39 @@ pub(crate) fn summed_normals(mesh: &MeshData) -> Option<Vec<Vec3>> {
     Some(normals)
 }
 
-fn write_vertices_from(
+fn write_vertices_from<F: Fn(Vec4) -> [u8; 4]>(
     mesh: &MeshData,
-    color: impl Fn(Vec4) -> [u8; 4],
+    colors: &Colors<F>,
     summed: Option<&[Vec3]>,
     start: usize,
     out: &mut [Vertex],
 ) {
-    let p = &mesh.positions;
-    let vertex = |i: usize, normal: Vec3| Vertex {
-        position: p[i].to_array(),
-        uv: mesh.uv0.get(i).map_or([0.0; 2], |uv| uv.to_array()),
-        color: mesh.colors.get(i).map_or([255; 4], |&c| color(c)),
-        normal: pack_normal(normal),
-    };
+    #[inline(always)]
+    fn vertex<F: Fn(Vec4) -> [u8; 4]>(
+        mesh: &MeshData,
+        colors: &Colors<F>,
+        i: usize,
+        normal: [i8; 3],
+    ) -> Vertex {
+        Vertex {
+            position: mesh.positions.as_slice()[i].to_array(),
+            uv: match mesh.uv0.get(i) {
+                Some(uv) => uv.to_array(),
+                None => [0.0; 2],
+            },
+            color: match mesh.colors.get(i) {
+                Some(&c) => colors.get(c),
+                None => [255; 4],
+            },
+            normal,
+        }
+    }
+    let p = mesh.positions.as_slice();
     let vertices = out.iter_mut().zip(start..);
     if mesh.normals.len() == p.len() {
-        vertices.for_each(|(o, i)| *o = vertex(i, mesh.normals[i]));
+        vertices.for_each(|(o, i)| *o = vertex(mesh, colors, i, pack_normal(mesh.normals[i])));
     } else if let Some(normals) = summed {
-        vertices.for_each(|(o, i)| *o = vertex(i, normals[i]));
+        vertices.for_each(|(o, i)| *o = vertex(mesh, colors, i, pack_normal(normals[i])));
     } else {
         let face = |first: usize| {
             if first + 2 < p.len() {
@@ -75,13 +99,13 @@ fn write_vertices_from(
                 Vec3::ZERO
             }
         };
-        let mut normal = (usize::MAX, Vec3::ZERO);
+        let mut normal = (usize::MAX, [0; 3]);
         for (o, i) in vertices {
             let first = i / 3 * 3;
             if normal.0 != first {
-                normal = (first, face(first));
+                normal = (first, pack_normal(face(first)));
             }
-            *o = vertex(i, normal.1);
+            *o = vertex(mesh, colors, i, normal.1);
         }
     }
 }
@@ -125,12 +149,21 @@ pub trait Gpu {
     ) -> Option<Self::Mesh>;
     fn vertices(&mut self, mesh: Self::Mesh, start: usize) -> &mut [Vertex];
     fn indices(&mut self, mesh: Self::Mesh, start: usize) -> &mut [Self::Index];
-    fn written(&mut self, mesh: Self::Mesh);
+    fn written(&mut self, mesh: Self::Mesh, len: usize);
     fn free(&mut self, mesh: Self::Mesh);
+}
+
+struct Unwritten {
+    vertices: usize,
+    indices: usize,
+    written: usize,
+    summed: Option<Vec<Vec3>>,
+    cut: Option<Cut>,
 }
 
 struct Cached<M> {
     mesh: Option<M>,
+    unwritten: Option<Box<Unwritten>>,
     revision: u64,
     bind_pose: Vec<Vertex>,
     retry: Option<u64>,
@@ -141,6 +174,7 @@ struct Cached<M> {
 pub struct MeshCache<M> {
     meshes: HashMap<u64, Cached<M>>,
     frames: u64,
+    unfinished: VecDeque<MeshId>,
 }
 
 impl<M> Default for MeshCache<M> {
@@ -148,6 +182,7 @@ impl<M> Default for MeshCache<M> {
         Self {
             meshes: HashMap::new(),
             frames: 0,
+            unfinished: VecDeque::new(),
         }
     }
 }
@@ -170,6 +205,84 @@ impl<M: Copy> MeshCache<M> {
         id: MeshId,
         grid: Option<Grid>,
     ) -> Option<(M, &[Vertex], &[Part])> {
+        self.refresh(gpu, assets, id, grid)?;
+        self.write(gpu, assets, id, &mut || true);
+        self.cached(id)
+    }
+
+    pub fn warm<G: Gpu<Mesh = M>>(
+        &mut self,
+        gpu: &mut G,
+        assets: &AssetStore,
+        id: MeshId,
+        grid: Option<Grid>,
+    ) {
+        if self.refresh(gpu, assets, id, grid) == Some(true) {
+            self.unfinished.push_back(id);
+            while self.unfinished.len() > 1 && self.waiting() > WAITING {
+                if let Some(oldest) = self.unfinished.pop_front() {
+                    self.write(gpu, assets, oldest, &mut || true);
+                }
+            }
+        }
+    }
+
+    fn waiting(&self) -> usize {
+        self.unfinished
+            .iter()
+            .filter_map(|id| self.meshes.get(&id.0)?.unwritten.as_ref())
+            .map(|unwritten| unwritten.vertices)
+            .sum()
+    }
+
+    pub fn advance<G: Gpu<Mesh = M>>(
+        &mut self,
+        gpu: &mut G,
+        assets: &AssetStore,
+        mut more: impl FnMut() -> bool,
+    ) {
+        while let Some(&id) = self.unfinished.front() {
+            let whole = self.write(gpu, assets, id, &mut more);
+            if whole == Some(false) {
+                break;
+            }
+            self.unfinished.pop_front();
+            if whole.is_some() && !more() {
+                break;
+            }
+        }
+    }
+
+    fn write<G: Gpu<Mesh = M>>(
+        &mut self,
+        gpu: &mut G,
+        assets: &AssetStore,
+        id: MeshId,
+        more: &mut dyn FnMut() -> bool,
+    ) -> Option<bool> {
+        let cached = self
+            .meshes
+            .get_mut(&id.0)
+            .filter(|c| c.revision == assets.meshes.revision(id))?;
+        let (mesh, unwritten, data) = (
+            cached.mesh?,
+            cached.unwritten.as_mut()?,
+            assets.meshes.get(id)?,
+        );
+        if !write(gpu, data, mesh, unwritten, more) {
+            return Some(false);
+        }
+        cached.unwritten = None;
+        Some(true)
+    }
+
+    fn refresh<G: Gpu<Mesh = M>>(
+        &mut self,
+        gpu: &mut G,
+        assets: &AssetStore,
+        id: MeshId,
+        grid: Option<Grid>,
+    ) -> Option<bool> {
         let revision = assets.meshes.revision(id);
         let current = self.meshes.get(&id.0).is_some_and(|c| {
             c.revision == revision
@@ -179,12 +292,16 @@ impl<M: Copy> MeshCache<M> {
         if !current {
             self.upload(gpu, assets, id, revision, grid)?;
         }
-        self.cached(id)
+        Some(!current)
     }
 
     pub fn cached(&self, id: MeshId) -> Option<(M, &[Vertex], &[Part])> {
-        let cached = self.meshes.get(&id.0)?;
+        let cached = self.meshes.get(&id.0).filter(|c| c.unwritten.is_none())?;
         Some((cached.mesh?, &cached.bind_pose, &cached.parts))
+    }
+
+    pub fn parts(&self, id: MeshId) -> &[Part] {
+        self.meshes.get(&id.0).map_or(&[], |c| &c.parts)
     }
 
     fn upload<G: Gpu<Mesh = M>>(
@@ -201,7 +318,11 @@ impl<M: Copy> MeshCache<M> {
         if let Some(mesh) = old.and_then(|old| old.mesh) {
             gpu.free(mesh);
         }
-        let (mut mesh, mut retry, mut bind_pose, mut parts) = (None, None, Vec::new(), Vec::new());
+        if data.positions.len() >= LARGE {
+            self.evict(gpu, assets);
+        }
+        let (mut mesh, mut unwritten, mut retry) = (None, None, None);
+        let (mut bind_pose, mut parts) = (Vec::new(), Vec::new());
         match index_count::<G::Index>(data) {
             Ok(indices) => {
                 let skinned = data.is_skinned();
@@ -209,26 +330,38 @@ impl<M: Copy> MeshCache<M> {
                     bind_pose = vec![Vertex::default(); data.positions.len()];
                     write_vertices(data, G::color, &mut bind_pose);
                 }
+                let summed = if skinned { None } else { summed_normals(data) };
                 let corners = Corners {
                     mesh: data,
                     color: G::color,
-                    summed: grid.and_then(|_| summed_normals(data)),
+                    summed: summed.as_deref(),
                 };
-                let cut = grid.filter(|_| !skinned).map(|grid| {
+                let mut cut = grid.filter(|_| !skinned).map(|grid| {
                     Cut::new(&corners, &grid, indices.unwrap_or(data.positions.len()) / 3)
                 });
-                let upload = |gpu: &mut G| match &cut {
-                    Some(cut) if !cut.whole() => create_cut(gpu, &corners, cut),
-                    _ => create(gpu, data, indices, skinned),
-                };
-                mesh = upload(gpu);
+                let whole = cut.as_ref().is_none_or(Cut::whole);
+                if let Some(cut) = &mut cut {
+                    parts = std::mem::take(&mut cut.parts);
+                }
+                let cut = cut.filter(|_| !whole);
+                let (vertices, indices) =
+                    cut.as_ref().map_or((data.positions.len(), indices), |cut| {
+                        (cut.vertices(), None)
+                    });
+                mesh = gpu.create(vertices, indices, skinned);
                 if mesh.is_none() {
                     self.evict(gpu, assets);
-                    mesh = upload(gpu);
+                    mesh = gpu.create(vertices, indices, skinned);
                 }
-                if let Some(cut) = cut {
-                    parts = cut.parts;
-                }
+                unwritten = mesh.map(|_| {
+                    Box::new(Unwritten {
+                        vertices: if skinned { 0 } else { vertices },
+                        indices: indices.unwrap_or(0),
+                        written: 0,
+                        summed,
+                        cut,
+                    })
+                });
                 if mesh.is_none() {
                     retry = Some(self.frames + 1);
                     if !failed_before {
@@ -250,6 +383,7 @@ impl<M: Copy> MeshCache<M> {
             id.0,
             Cached {
                 mesh,
+                unwritten,
                 revision,
                 bind_pose,
                 retry,
@@ -271,54 +405,64 @@ impl<M: Copy> MeshCache<M> {
     }
 }
 
-fn create_cut<G: Gpu, C: Fn(Vec4) -> [u8; 4]>(
-    gpu: &mut G,
-    corners: &Corners<'_, C>,
-    cut: &Cut,
-) -> Option<G::Mesh> {
-    let mesh = gpu.create(cut.vertices(), None, false)?;
-    let mut start = 0;
-    while start < cut.vertices() {
-        let room = gpu.vertices(mesh, start);
-        cut.write(corners, start, room);
-        start += room.len();
-        gpu.written(mesh);
-    }
-    Some(mesh)
-}
-
-fn create<G: Gpu>(
+fn write<G: Gpu>(
     gpu: &mut G,
     data: &MeshData,
-    indices: Option<usize>,
-    skinned: bool,
-) -> Option<G::Mesh> {
-    let mesh = gpu.create(data.positions.len(), indices, skinned)?;
-    let vertices = if skinned { 0 } else { data.positions.len() };
-    let summed = if vertices > 0 {
-        summed_normals(data)
-    } else {
-        None
+    mesh: G::Mesh,
+    unwritten: &mut Unwritten,
+    more: &mut dyn FnMut() -> bool,
+) -> bool {
+    let Unwritten {
+        vertices,
+        indices,
+        written,
+        summed,
+        cut,
+    } = unwritten;
+    let colors = Colors::for_mesh(data, G::color);
+    let corners = Corners {
+        mesh: data,
+        color: |c| colors.get(c),
+        summed: summed.as_deref(),
     };
-    let mut start = 0;
-    while start < vertices {
-        let room = gpu.vertices(mesh, start);
-        write_vertices_from(data, G::color, summed.as_deref(), start, room);
-        start += room.len();
-        gpu.written(mesh);
+    while *written < *vertices {
+        let (room, mut len, mut time) = (gpu.vertices(mesh, *written), 0, true);
+        for slice in room.chunks_mut(SLICE) {
+            match cut {
+                Some(cut) => cut.write(&corners, *written + len, slice),
+                None => {
+                    write_vertices_from(data, &colors, summed.as_deref(), *written + len, slice)
+                }
+            }
+            len += slice.len();
+            time = *written + len == *vertices + *indices || more();
+            if !time {
+                break;
+            }
+        }
+        gpu.written(mesh, len);
+        *written += len;
+        if !time {
+            return false;
+        }
     }
-    let mut start = 0;
-    while start < indices.unwrap_or(0) {
+    while *written < *vertices + *indices {
+        let start = *written - *vertices;
         let room = gpu.indices(mesh, start);
         write_indices(data, start, room);
-        start += room.len();
-        gpu.written(mesh);
+        let len = room.len();
+        gpu.written(mesh, len);
+        *written += len;
+        if *written < *vertices + *indices && !more() {
+            return false;
+        }
     }
-    Some(mesh)
+    true
 }
 
 #[cfg(test)]
 mod tests {
+    use std::cell::Cell;
     use std::sync::{Mutex, Once};
 
     use ember_core::ember_gfx::Vec2;
@@ -390,13 +534,14 @@ mod tests {
             &mut self.staging.1
         }
 
-        fn written(&mut self, _: u32) {
+        fn written(&mut self, _: u32, len: usize) {
             self.parts += 1;
             match self.pending.take().unwrap() {
-                (false, start) => self.last.0[start..start + self.staging.0.len()]
-                    .copy_from_slice(&self.staging.0),
-                (true, start) => self.last.1.as_mut().unwrap()[start..start + self.staging.1.len()]
-                    .copy_from_slice(&self.staging.1),
+                (false, start) => {
+                    self.last.0[start..start + len].copy_from_slice(&self.staging.0[..len])
+                }
+                (true, start) => self.last.1.as_mut().unwrap()[start..start + len]
+                    .copy_from_slice(&self.staging.1[..len]),
             }
         }
 
@@ -492,6 +637,24 @@ mod tests {
         assert_eq!(gpu.live, [2]);
         cache.begin_frame(&mut gpu, &assets);
         assert!(gpu.live.is_empty());
+    }
+
+    #[test]
+    fn a_large_mesh_first_frees_the_removed_ones() {
+        let mut assets = AssetStore::new();
+        let [old, small, large] =
+            [LARGE, 3, LARGE].map(|count| assets.meshes.insert(wavy(count as u32)));
+        let mut gpu = Fake {
+            room: 8,
+            ..Default::default()
+        };
+        let mut cache = MeshCache::default();
+        assert!(cache.get(&mut gpu, &assets, old, None).is_some());
+        assets.meshes.remove(old);
+        assert!(cache.get(&mut gpu, &assets, small, None).is_some());
+        assert_eq!(gpu.live, [1, 2]);
+        assert!(cache.get(&mut gpu, &assets, large, None).is_some());
+        assert_eq!(gpu.live, [2, 3]);
     }
 
     #[test]
@@ -718,6 +881,271 @@ mod tests {
                 assert_eq!(whole.0, out, "as the CPU copy");
             }
         }
+    }
+
+    fn wavy(count: u32) -> MeshData {
+        let positions = (0..count)
+            .map(|i| Vec3::new(i as f32, (i * i % 7) as f32, (i % 3) as f32))
+            .collect();
+        MeshData {
+            positions,
+            indices: (0..count / 3 * 3).rev().collect(),
+            indexed: true,
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn a_warmed_mesh_comes_in_slices_and_is_drawn_only_once_it_is_whole() {
+        let mut assets = AssetStore::new();
+        let id = assets.meshes.insert(wavy(4096));
+        let mut whole = Fake {
+            room: 1,
+            ..Default::default()
+        };
+        assert!(
+            MeshCache::default()
+                .get(&mut whole, &assets, id, None)
+                .is_some()
+        );
+        let mut gpu = Fake {
+            room: 1,
+            part: 1000,
+            ..Default::default()
+        };
+        let mut cache = MeshCache::default();
+        cache.warm(&mut gpu, &assets, id, None);
+        assert_eq!(gpu.parts, 0, "a warmed mesh is only made room for");
+        let mut frames = 0;
+        while cache.cached(id).is_none() {
+            cache.warm(&mut gpu, &assets, id, None);
+            let mut slices = 0;
+            cache.advance(&mut gpu, &assets, || {
+                slices += 1;
+                slices < 3
+            });
+            frames += 1;
+        }
+        assert_eq!(
+            (frames, gpu.tries),
+            (7, 1),
+            "16 slices of vertices and 5 of indices, three a frame"
+        );
+        assert!(gpu.last == whole.last);
+        cache.advance(&mut gpu, &assets, || panic!("nothing left to write"));
+    }
+
+    #[test]
+    fn warmed_meshes_past_the_limit_finish_oldest_first_so_their_copies_do_not_pile_up() {
+        for (count, waiting) in [(3000, [false, true, true]), (9000, [false, false, true])] {
+            let mut assets = AssetStore::new();
+            let ids = [0; 3].map(|_| assets.meshes.insert(wavy(count)));
+            let mut gpu = Fake {
+                room: 3,
+                ..Default::default()
+            };
+            let mut cache = MeshCache::default();
+            for id in ids {
+                cache.warm(&mut gpu, &assets, id, None);
+            }
+            assert_eq!(
+                ids.map(|id| cache.cached(id).is_none()),
+                waiting,
+                "{count} vertices each"
+            );
+        }
+    }
+
+    #[test]
+    fn a_mesh_replaced_while_it_waits_is_left_for_its_next_use() {
+        let mut assets = AssetStore::new();
+        let [replaced, next] = [9000, 3000].map(|count| assets.meshes.insert(wavy(count)));
+        let mut gpu = Fake {
+            room: 2,
+            ..Default::default()
+        };
+        let mut cache = MeshCache::default();
+        cache.warm(&mut gpu, &assets, replaced, None);
+        *assets.meshes.get_mut(replaced).unwrap() = wavy(900);
+        cache.warm(&mut gpu, &assets, next, None);
+        assert_eq!((gpu.parts, cache.cached(replaced).is_none()), (0, true));
+        assert!(cache.get(&mut gpu, &assets, replaced, None).is_some());
+        assert_eq!(gpu.last.0.len(), 900);
+    }
+
+    #[test]
+    fn an_unfinished_mesh_finishes_when_seen_and_starts_over_when_its_asset_changes() {
+        let mut assets = AssetStore::new();
+        let [seen, changed, gone] = [0; 3].map(|_| assets.meshes.insert(wavy(900)));
+        let mut gpu = Fake {
+            room: 8,
+            ..Default::default()
+        };
+        let mut cache = MeshCache::default();
+        cache.begin_frame(&mut gpu, &assets);
+        cache.warm(&mut gpu, &assets, seen, None);
+        cache.advance(&mut gpu, &assets, || false);
+        assert!(cache.cached(seen).is_none());
+        assert_eq!(
+            cache.get(&mut gpu, &assets, seen, None).map(|m| m.0),
+            Some(1),
+            "the rest at once"
+        );
+        let last = std::mem::take(&mut gpu.last);
+        assert_eq!(
+            cache.get(&mut gpu, &assets, seen, None).map(|m| m.0),
+            Some(1)
+        );
+        let mut whole = Fake {
+            room: 1,
+            ..Default::default()
+        };
+        assert!(
+            MeshCache::default()
+                .get(&mut whole, &assets, seen, None)
+                .is_some()
+        );
+        assert!(last == whole.last);
+
+        cache.warm(&mut gpu, &assets, gone, None);
+        cache.advance(&mut gpu, &assets, || false);
+        assets.meshes.remove(gone);
+        cache.warm(&mut gpu, &assets, changed, None);
+        cache.advance(&mut gpu, &assets, || false);
+        assets.meshes.get_mut(changed).unwrap().positions[2] = Vec3::NEG_Y;
+        cache.advance(&mut gpu, &assets, || panic!("neither goes on by itself"));
+        cache.warm(&mut gpu, &assets, changed, None);
+        cache.advance(&mut gpu, &assets, || true);
+        assert_eq!(cache.cached(changed).map(|m| m.0), Some(4));
+        assert_eq!(gpu.last.0[2].position, [0.0, -1.0, 0.0]);
+        for _ in 0..EVICT_EVERY_FRAMES {
+            cache.end_frame();
+        }
+        cache.begin_frame(&mut gpu, &assets);
+        assert_eq!(gpu.live, [1, 4]);
+    }
+
+    struct XorShift(u32);
+
+    impl XorShift {
+        fn next(&mut self) -> u32 {
+            self.0 ^= self.0 << 13;
+            self.0 ^= self.0 >> 17;
+            self.0 ^= self.0 << 5;
+            self.0
+        }
+    }
+
+    #[test]
+    fn remembered_colors_come_back_as_the_backend_encodes_them() {
+        let encode = |c: Vec4| {
+            let h = c
+                .to_array()
+                .map(f32::to_bits)
+                .iter()
+                .fold(0x811c_9dc5u32, |h, &b| (h ^ b).wrapping_mul(0x0100_0193));
+            h.to_le_bytes()
+        };
+        let calls = Cell::new(0);
+        let painted = MeshData {
+            colors: vec![Vec4::X],
+            ..Default::default()
+        };
+        let colors = Colors::for_mesh(&painted, |c| {
+            calls.set(calls.get() + 1);
+            encode(c)
+        });
+        let mut rng = XorShift(0x2545_f491);
+        let gray = |v: f32| Vec4::new(v, v, v, 1.0);
+        let grays: Vec<Vec4> = (0..64)
+            .map(|_| gray(f32::from_bits(rng.next() % 0x3f80_0001)))
+            .collect();
+        let gets = 60_000;
+        for _ in 0..gets / 3 {
+            let c = grays[rng.next() as usize % grays.len()];
+            for _ in 0..3 {
+                assert_eq!(colors.get(c), encode(c), "{c:?}");
+            }
+        }
+        assert!(
+            calls.get() < gets / 10,
+            "{} encodes for {gets} colors",
+            calls.get()
+        );
+        let special = [
+            0.0,
+            -0.0,
+            1.0,
+            f32::NAN,
+            -f32::NAN,
+            f32::from_bits(0x7fc0_0001),
+            f32::INFINITY,
+            f32::MIN_POSITIVE,
+            1e-40,
+        ];
+        let mut palette: Vec<Vec4> = special.iter().map(|&v| gray(v)).collect();
+        palette.extend(special.iter().map(|&v| Vec4::new(0.5, v, 0.25, 1.0)));
+        palette.extend((0..600).map(|_| gray(f32::from_bits(rng.next() % 0x3f80_0001))));
+        palette.extend(
+            (0..200).map(|_| Vec4::from_array([0; 4].map(|_: u8| f32::from_bits(rng.next())))),
+        );
+        for _ in 0..200_000 {
+            let c = palette[rng.next() as usize % palette.len()];
+            assert_eq!(colors.get(c), encode(c), "{c:?}");
+        }
+    }
+
+    #[test]
+    fn meshes_upload_with_the_colors_and_normals_of_the_cpu_copy() {
+        let mut rng = XorShift(7);
+        let mut unit = || (rng.next() % 1000) as f32 / 999.0;
+        let palette: Vec<Vec4> = (0..400)
+            .map(|_| Vec4::new(unit(), unit(), unit(), 1.0))
+            .collect();
+        let count = 3 * 2000 + 2;
+        let positions: Vec<Vec3> = (0..count)
+            .map(|_| Vec3::new(unit(), unit(), unit()) * 64.0)
+            .collect();
+        let colors = (0..count)
+            .map(|i| palette[(i * 7 + i / 5) % palette.len()])
+            .collect();
+        let mesh = MeshData {
+            positions,
+            colors,
+            ..Default::default()
+        };
+        let mut assets = AssetStore::new();
+        let id = assets.meshes.insert(mesh.clone());
+        let mut gpu = Fake {
+            room: 1,
+            part: 1000,
+            ..Default::default()
+        };
+        assert!(
+            MeshCache::default()
+                .get(&mut gpu, &assets, id, None)
+                .is_some()
+        );
+        let face = |i: usize| {
+            let (p, first) = (&mesh.positions, i / 3 * 3);
+            if first + 2 < p.len() {
+                (p[first + 1] - p[first]).cross(p[first + 2] - p[first])
+            } else {
+                Vec3::ZERO
+            }
+        };
+        let expected: Vec<Vertex> = (0..count)
+            .map(|i| Vertex {
+                position: mesh.positions[i].to_array(),
+                uv: [0.0; 2],
+                color: Fake::color(mesh.colors[i]),
+                normal: pack_normal(face(i)),
+            })
+            .collect();
+        assert!(
+            gpu.last.0 == expected,
+            "parts of 1000 start inside a triangle"
+        );
     }
 
     #[test]

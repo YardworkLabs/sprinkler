@@ -42,6 +42,16 @@ tools/3ds/build-3dsx.sh --script /abs/Game.a --project Game.emproj --out out/3ds
 
 The heap and linear sizes together must stay below the memory mode in MiB. The script stops with a message when they do not.
 
+In a memory mode above `64MB`, the app stops with a message when the system gives it less memory. A game that sizes its own heaps can replace that check:
+
+```c
+bool e3ds_app_memory_too_small(void);
+```
+
+It first runs before the heaps exist, so it must not allocate. It runs again at startup. Return true to stop.
+
+Draws flagged `NoCull` that are out of view are not drawn. Their textures and meshes are written in slices, about 3 ms a frame. A frame that runs late begins the next one without waiting for another refresh.
+
 ### Cooking assets
 
 `--cook` runs `ember-3ds-cook` (from the `ember-3ds-texture` crate) over a staged copy of the assets. Textures become a header plus a `.pica` file of GPU texels. `.bin` and `.dat` files become seekable 32 KiB LZ4 blocks, and `--no-lz4` keeps them as they are. List every option with:
@@ -90,6 +100,18 @@ Output in `<out>`:
 - `azahar.log` with Azahar's whole log.
 
 On hardware, audio needs the DSP firmware at `sdmc:/3ds/dspfirm.cdc`. Saves go under `sdmc:/3ds`, and assets are read from `romfs:/`.
+
+## Read assets from a script
+
+The shell exports these functions, so a linked script can read a file under `romfs:/` at any offset. Cooked block files read as their original bytes.
+
+```c
+void *e3ds_asset_open(const char *name, int64_t *length);
+ptrdiff_t e3ds_asset_read_at(void *handle, int64_t offset, uint8_t *dst, size_t count);
+void e3ds_asset_close(void *handle);
+```
+
+`name` is a relative UTF-8 path without `..`, `:` or `\`. `e3ds_asset_open` returns null when it cannot open the file, and otherwise stores the file's size in `length`. `e3ds_asset_read_at` returns the number of bytes read, which can be less than `count`, or -1 on an error. Use a handle from one thread at a time. The caller closes every handle it opens, once.
 
 ## Limits
 

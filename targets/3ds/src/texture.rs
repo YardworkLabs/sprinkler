@@ -1,9 +1,12 @@
 use crate::cache::Format;
 use ember_3ds_texture::Format as Texels;
 pub use ember_3ds_texture::tiled_index;
-use ember_core::ember_gfx::TextureData;
+use ember_core::ember_gfx::{TextureData, TextureFormat};
 use ember_quad2d::mask::Mask;
-use ember_quad2d::texture::{Layout, image_texels};
+use ember_quad2d::texture::{Layout, image_rows};
+use std::ops::Range;
+#[cfg(unix)]
+use std::sync::LazyLock;
 
 pub const MIN_SIZE: u32 = 8;
 pub const MAX_SIZE: u32 = 1024;
@@ -43,6 +46,15 @@ pub fn format(texels: Texels) -> Format {
 }
 
 pub fn image_format(data: &TextureData) -> Format {
+    if data
+        .pixels
+        .as_chunks::<4>()
+        .0
+        .iter()
+        .all(|&[.., a]| a == 255)
+    {
+        return Format::Rgb565;
+    }
     format(Texels::for_alpha(
         data.pixels.iter().skip(3).step_by(4).copied(),
     ))
@@ -63,15 +75,76 @@ pub fn tile_mask(mask: &Mask, layout: Layout, out: &mut [u8]) {
 }
 
 pub fn tile_rgba8(data: &TextureData, layout: Layout, out: &mut [u8]) {
-    tile_image(data, layout, Format::Rgba8, out);
+    tile_image(data, layout, Format::Rgba8, 0..layout.height, out);
 }
 
-pub fn tile_image(data: &TextureData, layout: Layout, format: Format, out: &mut [u8]) {
+pub fn tile_image(
+    data: &TextureData,
+    layout: Layout,
+    format: Format,
+    rows: Range<u32>,
+    out: &mut [u8],
+) {
     let texels = texels(format).expect("an image format, not A8");
-    image_texels(data, layout, |x, row, rgba| {
+    #[cfg(unix)]
+    if texels == Texels::Rgb565 && tile_opaque(data, layout, rows.clone(), out) {
+        return;
+    }
+    image_rows(data, layout, rows, |x, row, rgba| {
         texels.put(out, tiled_index(x, row, layout.width), rgba)
     });
 }
+
+#[cfg(unix)]
+unsafe extern "C" {
+    fn e3ds_tile_opaque(
+        rgba: *const u8,
+        width: usize,
+        rows: usize,
+        channels: *const [u16; 256],
+        out: *mut u32,
+    );
+}
+
+#[cfg(unix)]
+fn tile_opaque(data: &TextureData, layout: Layout, rows: Range<u32>, out: &mut [u8]) -> bool {
+    let (width, height) = (layout.width as usize, layout.height as usize);
+    let whole = (data.width, data.height) == (layout.width, layout.height)
+        && (layout.image_width, layout.image_height) == (layout.width, layout.height);
+    if !whole
+        || data.format == TextureFormat::Rgba8Unorm
+        || data.pixels.len() < width * height * 4
+        || !out.as_ptr().cast::<u32>().is_aligned()
+    {
+        return false;
+    }
+    let (from, to) = (rows.start as usize * width, rows.end as usize * width);
+    let (pixels, out) = (&data.pixels[from * 4..to * 4], &mut out[from * 2..to * 2]);
+    // SAFETY: both slices hold these rows, which are whole tiles, and `out` is aligned for two texels at a
+    // time.
+    unsafe {
+        e3ds_tile_opaque(
+            pixels.as_ptr(),
+            width,
+            rows.len(),
+            RGB565_CHANNELS.as_ptr(),
+            out.as_mut_ptr().cast(),
+        )
+    };
+    true
+}
+
+#[cfg(unix)]
+static RGB565_CHANNELS: LazyLock<[[u16; 256]; 3]> = LazyLock::new(|| {
+    [0, 1, 2].map(|channel| {
+        std::array::from_fn(|v| {
+            let (mut rgba, mut texel) = ([0, 0, 0, 255], [0; 2]);
+            rgba[channel] = v as u8;
+            Texels::Rgb565.put(&mut texel, 0, rgba);
+            u16::from_le_bytes(texel)
+        })
+    })
+});
 
 #[cfg(test)]
 mod tests {
@@ -143,7 +216,7 @@ mod tests {
         );
         let layout = layout(2, 2);
         let mut out = vec![0; layout.texels() * 2];
-        tile_image(&opaque, layout, Format::Rgb565, &mut out);
+        tile_image(&opaque, layout, Format::Rgb565, 0..layout.height, &mut out);
         let texel = |x, row| {
             u16::from_le_bytes([
                 out[tiled_index(x, row, 8) * 2],
@@ -166,6 +239,75 @@ mod tests {
             [0, 8, 2, 3, 4],
             "GPU_TEXCOLOR"
         );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn rgb565_channels_make_every_texel_put_makes() {
+        let [red, green, blue] = &*RGB565_CHANNELS;
+        for rgb in 0..1u32 << 24 {
+            let [r, g, b, _] = rgb.to_le_bytes();
+            let mut texel = [0; 2];
+            Texels::Rgb565.put(&mut texel, 0, [r, g, b, 255]);
+            assert_eq!(
+                red[usize::from(r)] | green[usize::from(g)] | blue[usize::from(b)],
+                u16::from_le_bytes(texel),
+                "{rgb:06x}"
+            );
+        }
+    }
+
+    #[test]
+    fn images_the_size_of_their_texture_tile_as_resampled_ones_do() {
+        let mut seed = 0x9e37_79b9u32;
+        let mut byte = move || {
+            seed ^= seed << 13;
+            seed ^= seed >> 17;
+            seed ^= seed << 5;
+            seed as u8
+        };
+        for (width, height) in [(8, 8), (16, 8), (8, 32), (128, 128), (256, 64)] {
+            let pixels: Vec<u8> = (0..width * height * 4)
+                .map(|i| {
+                    if i % 4 == 3 && height > 8 {
+                        255
+                    } else {
+                        byte()
+                    }
+                })
+                .collect();
+            for srgb in [true, false] {
+                let data = TextureData {
+                    width,
+                    height,
+                    pixels: pixels.clone(),
+                    format: if srgb {
+                        TextureFormat::Rgba8Srgb
+                    } else {
+                        TextureFormat::Rgba8Unorm
+                    },
+                    ..Default::default()
+                };
+                let layout = layout(width, height);
+                for format in [
+                    Format::Rgba8,
+                    Format::Rgba5551,
+                    Format::Rgb565,
+                    Format::Rgba4,
+                ] {
+                    let texels = texels(format).unwrap();
+                    let mut expected = vec![0; layout.texels() * format.texel_bytes()];
+                    image_rows(&data, layout, 0..height, |x, row, rgba| {
+                        texels.put(&mut expected, tiled_index(x, row, layout.width), rgba)
+                    });
+                    let mut out = vec![0; expected.len()];
+                    for band in (0..height).step_by(8) {
+                        tile_image(&data, layout, format, band..band + 8, &mut out);
+                    }
+                    assert!(out == expected, "{width}x{height} {format:?} srgb={srgb}");
+                }
+            }
+        }
     }
 
     #[test]

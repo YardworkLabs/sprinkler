@@ -62,10 +62,13 @@ impl Memory {
 fn main() {
     println!("cargo::rerun-if-changed=build.rs");
     println!("cargo::rerun-if-changed=../../engine/crates/ember-script/linkargs.rs");
+    println!("cargo::rerun-if-changed=shim/copy.S");
     println!("cargo::rerun-if-changed=shim/ember3ds.c");
+    println!("cargo::rerun-if-changed=shim/lz4.c");
     println!("cargo::rerun-if-changed=shim/render3d.c");
     println!("cargo::rerun-if-changed=shim/render3d.v.pica");
     println!("cargo::rerun-if-changed=shim/std.c");
+    println!("cargo::rerun-if-changed=shim/tile.c");
     println!("cargo::rerun-if-env-changed=DEVKITPRO");
     println!("cargo::rerun-if-env-changed=DEVKITARM");
     for name in [MEMORY_ENV, HEAP_ENV, LINEAR_ENV] {
@@ -79,6 +82,13 @@ fn main() {
         }
     };
     if std::env::var("CARGO_CFG_TARGET_OS").as_deref() != Ok("horizon") {
+        if std::env::var_os("CARGO_CFG_UNIX").is_some() {
+            cc::Build::new()
+                .file("shim/lz4.c")
+                .file("shim/tile.c")
+                .warnings(true)
+                .compile("ember3ds_loops");
+        }
         return;
     }
     let Some(devkitpro) = std::env::var_os("DEVKITPRO").map(PathBuf::from) else {
@@ -146,11 +156,18 @@ fn main() {
         std_shim.define("EMBER3DS_NET", None);
     }
     std_shim.cargo_metadata(false).compile("ember3ds_std");
+    let mut copies = build("shim/copy.S");
+    copies.file("shim/lz4.c").file("shim/tile.c").flags([
+        "-mno-unaligned-access",
+        "-fno-tree-loop-distribute-patterns",
+    ]);
+    copies.cargo_metadata(false).compile("ember3ds_copies");
     println!(
         "cargo::rustc-link-search=native={}",
         std::env::var("OUT_DIR").unwrap()
     );
     println!("cargo::rustc-link-lib=static:+whole-archive=ember3ds_std");
+    println!("cargo::rustc-link-lib=static:+whole-archive=ember3ds_copies");
     println!(
         "cargo::rustc-link-search=native={}",
         libctru.join("lib").display()

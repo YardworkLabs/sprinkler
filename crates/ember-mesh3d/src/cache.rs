@@ -1,4 +1,5 @@
 use std::borrow::Cow;
+use std::cell::Cell;
 use std::collections::HashMap;
 
 use ember_gfx::{AssetStore, MeshData, MeshId, Vec3, Vec4};
@@ -19,27 +20,30 @@ pub fn normals(mesh: &MeshData) -> Cow<'_, [Vec3]> {
         return Cow::Borrowed(&mesh.normals);
     }
     let count = mesh.positions.len();
+    if !mesh.is_indexed() {
+        let mut normals = vec![Vec3::Y; count];
+        for (&[a, b, c], face) in mesh
+            .positions
+            .as_chunks::<3>()
+            .0
+            .iter()
+            .zip(normals.as_chunks_mut::<3>().0)
+        {
+            *face = [(b - a).cross(c - a).normalize_or(Vec3::Y); 3];
+        }
+        return Cow::Owned(normals);
+    }
     let mut normals = vec![Vec3::ZERO; count];
     let triangle = |t: &[u32; 3]| -> Option<[usize; 3]> {
         let [a, b, c] = t.map(|i| i as usize);
         (a.max(b).max(c) < count).then_some([a, b, c])
     };
-    let mut add = |[a, b, c]: [usize; 3]| {
+    for [a, b, c] in mesh.indices.as_chunks::<3>().0.iter().filter_map(triangle) {
         let p = &mesh.positions;
         let n = (p[b] - p[a]).cross(p[c] - p[a]);
         for i in [a, b, c] {
             normals[i] += n;
         }
-    };
-    if mesh.is_indexed() {
-        mesh.indices
-            .as_chunks::<3>()
-            .0
-            .iter()
-            .filter_map(triangle)
-            .for_each(&mut add);
-    } else {
-        (0..count / 3).for_each(|t| add([3 * t, 3 * t + 1, 3 * t + 2]));
     }
     Cow::Owned(
         normals
@@ -50,19 +54,83 @@ pub fn normals(mesh: &MeshData) -> Cow<'_, [Vec3]> {
 }
 
 pub fn vertices(mesh: &MeshData, color: impl Fn(Vec4) -> [u8; 4], out: &mut Vec<Vertex>) {
+    #[inline(always)]
+    fn vertex<F: Fn(Vec4) -> [u8; 4]>(
+        mesh: &MeshData,
+        colors: &Colors<F>,
+        i: usize,
+        normal: Vec3,
+    ) -> Vertex {
+        Vertex {
+            position: mesh.positions.as_slice()[i].to_array(),
+            uv: match mesh.uv0.get(i) {
+                Some(uv) => uv.to_array(),
+                None => [0.0; 2],
+            },
+            color: match mesh.colors.get(i) {
+                Some(&c) => colors.get(c),
+                None => [255; 4],
+            },
+            normal: normal.to_array(),
+        }
+    }
+    let colors = Colors::for_mesh(mesh, color);
     out.clear();
-    out.extend(
-        mesh.positions
-            .iter()
-            .zip(normals(mesh).iter())
-            .enumerate()
-            .map(|(i, (p, n))| Vertex {
-                position: p.to_array(),
-                normal: n.to_array(),
-                uv: mesh.uv0.get(i).map_or([0.0; 2], |uv| uv.to_array()),
-                color: mesh.colors.get(i).map_or([255; 4], |&c| color(c)),
-            }),
-    );
+    out.reserve(mesh.positions.len());
+    for (i, &normal) in normals(mesh).iter().enumerate() {
+        out.push(vertex(mesh, &colors, i, normal));
+    }
+}
+
+const COLOR_SLOTS: usize = 256;
+
+type Seen = Option<([u32; 4], [u8; 4])>;
+
+pub struct Colors<F> {
+    color: F,
+    seen: Box<[Cell<Seen>]>,
+}
+
+impl<F: Fn(Vec4) -> [u8; 4]> Colors<F> {
+    pub fn for_mesh(mesh: &MeshData, color: F) -> Self {
+        let slots = if mesh.colors.is_empty() {
+            0
+        } else {
+            COLOR_SLOTS
+        };
+        Self {
+            color,
+            seen: vec![Cell::new(None); slots].into_boxed_slice(),
+        }
+    }
+
+    #[inline(always)]
+    pub fn get(&self, c: Vec4) -> [u8; 4] {
+        let key = [c.x.to_bits(), c.y.to_bits(), c.z.to_bits(), c.w.to_bits()];
+        let mixed =
+            key[0] ^ key[1].rotate_left(7) ^ key[2].rotate_left(14) ^ key[3].rotate_left(21);
+        let Some(slot) = self
+            .seen
+            .get((mixed.wrapping_mul(0x9e37_79b1) >> 24) as usize)
+        else {
+            return (self.color)(c);
+        };
+        match slot.get() {
+            Some((seen, encoded))
+                if seen[0] == key[0]
+                    && seen[1] == key[1]
+                    && seen[2] == key[2]
+                    && seen[3] == key[3] =>
+            {
+                encoded
+            }
+            _ => {
+                let encoded = (self.color)(c);
+                slot.set(Some((key, encoded)));
+                encoded
+            }
+        }
+    }
 }
 
 pub fn indices<I: TryFrom<u32>>(mesh: &MeshData) -> Result<Option<Vec<I>>, &'static str> {
@@ -368,6 +436,49 @@ mod tests {
         assert_eq!(
             (gpu.last.0.len(), gpu.last.1.is_none()),
             ((1 << 16) + 2, true)
+        );
+    }
+
+    #[test]
+    fn vertices_in_order_share_face_normals_and_repeated_color_encodings() {
+        let mesh = MeshData {
+            positions: vec![
+                Vec3::ZERO,
+                Vec3::X,
+                Vec3::Y,
+                Vec3::ZERO,
+                Vec3::Z,
+                Vec3::Y,
+                Vec3::X,
+            ],
+            colors: vec![Vec4::X; 6],
+            ..Default::default()
+        };
+        let calls = Cell::new(0);
+        let mut out = Vec::new();
+        vertices(
+            &mesh,
+            |color| {
+                calls.set(calls.get() + 1);
+                Fake::color(color)
+            },
+            &mut out,
+        );
+        assert_eq!(calls.get(), 1);
+        assert!(out[..6].iter().all(|v| v.color == Fake::color(Vec4::X)));
+        assert_eq!(out[6].color, [255; 4]);
+        let normals: Vec<_> = out.iter().map(|v| Vec3::from(v.normal)).collect();
+        assert_eq!(
+            normals,
+            [
+                Vec3::Z,
+                Vec3::Z,
+                Vec3::Z,
+                Vec3::NEG_X,
+                Vec3::NEG_X,
+                Vec3::NEG_X,
+                Vec3::Y
+            ]
         );
     }
 

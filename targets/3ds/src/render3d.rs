@@ -1,4 +1,5 @@
 use std::collections::HashMap;
+use std::time::{Duration, Instant};
 
 use crate::cache::{Filtering, Format, Gpu, TextureCache};
 use crate::cut::Grid;
@@ -33,6 +34,7 @@ struct Buffers {
     vertex_count: u32,
 }
 
+const WARM_TIME: Duration = Duration::from_millis(3);
 const STAGING: usize = 64 << 10;
 const COPY_UNIT: usize = 16;
 const PART_VERTICES: usize = STAGING / size_of::<Vertex>() / 4 * 4;
@@ -47,7 +49,7 @@ impl MeshMemory {
     fn part<T>(&mut self, base: *mut T, start: usize, len: usize) -> &mut [T] {
         self.half ^= 1;
         // SAFETY: `start` is within the allocation of `len` values at `base`.
-        self.part = (unsafe { base.add(start) }.cast(), len * size_of::<T>());
+        self.part = (unsafe { base.add(start) }.cast(), size_of::<T>());
         // SAFETY: a half of the staging buffer, `STAGING` bytes and aligned for any vertex or index, which the
         // GPU no longer reads (see the top).
         unsafe { std::slice::from_raw_parts_mut(self.staging.add(self.half * STAGING).cast(), len) }
@@ -117,8 +119,9 @@ impl cache::Gpu for MeshMemory {
         )
     }
 
-    fn written(&mut self, _: Buffers) {
-        let (to, bytes) = self.part;
+    fn written(&mut self, _: Buffers, len: usize) {
+        let (to, size) = self.part;
+        let bytes = len * size;
         // SAFETY: the half `part` handed out, and the mesh memory it goes to, which mesh_alloc rounded up to
         // whole copy units; this runs outside a frame (see the top).
         unsafe {
@@ -144,6 +147,13 @@ impl cache::Gpu for MeshMemory {
             free(mesh.indices);
         }
     }
+}
+
+fn within(time: &mut Duration, work: impl FnOnce(&mut dyn FnMut() -> bool)) {
+    let start = Instant::now();
+    let limit = *time;
+    work(&mut || start.elapsed() < limit);
+    *time = limit.saturating_sub(start.elapsed());
 }
 
 fn alloc<T>(len: usize) -> Option<*mut T> {
@@ -277,6 +287,7 @@ pub struct Renderer3d {
     specular: HashMap<u8, Box<Lut>>,
     hemisphere: Option<(*mut C3dTex, [[u8; 4]; 16])>,
     transient: Transient,
+    warm_time: Duration,
     warned_full: bool,
     warned_hemisphere: bool,
     warned_tiles: bool,
@@ -365,6 +376,7 @@ impl Renderer3d {
             specular: HashMap::new(),
             hemisphere: None,
             transient: Transient::default(),
+            warm_time: Duration::ZERO,
             warned_full: false,
             warned_hemisphere: false,
             warned_tiles: false,
@@ -375,10 +387,11 @@ impl Renderer3d {
     pub fn prepare<G: Gpu<Texture = *mut C3dTex>>(&mut self, engine: &Engine, gpu: &G) {
         let assets = &engine.assets;
         self.meshes.begin_frame(&mut self.memory, assets);
-        let Some(list) = scene_list(engine) else {
-            return;
-        };
-        scene::collect(list, assets, ASPECT, SLOTS, &mut self.scene);
+        let start = Instant::now();
+        match scene_list(engine) {
+            Some(list) => scene::collect(list, assets, ASPECT, SLOTS, &mut self.scene),
+            None => self.scene.items.clear(),
+        }
         for item in &self.scene.items {
             let grid = match item.surface.texture {
                 Some(id) => match assets.textures.get(id) {
@@ -387,8 +400,16 @@ impl Renderer3d {
                 },
                 None => None,
             };
-            self.meshes.get(&mut self.memory, assets, item.mesh, grid);
+            if item.in_view {
+                self.meshes.get(&mut self.memory, assets, item.mesh, grid);
+            } else {
+                self.meshes.warm(&mut self.memory, assets, item.mesh, grid);
+            }
         }
+        self.warm_time = WARM_TIME.saturating_sub(start.elapsed());
+        within(&mut self.warm_time, |more| {
+            self.meshes.advance(&mut self.memory, assets, more)
+        });
     }
 
     pub fn draw<G: Gpu<Texture = *mut C3dTex>>(
@@ -402,6 +423,9 @@ impl Renderer3d {
         if let Some(list) = scene_list(engine) {
             self.draw_scene(list, &engine.assets, gpu, textures, white);
         }
+        within(&mut self.warm_time, |more| {
+            textures.advance(gpu, &engine.assets, more)
+        });
         self.meshes.end_frame();
     }
 
@@ -447,6 +471,10 @@ impl Renderer3d {
         let mut drawn = 0;
         for i in 0..self.scene.items.len() {
             let item = self.scene.items[i];
+            if !item.in_view {
+                self.warm_texture(&item, assets, gpu, textures);
+                continue;
+            }
             match self.draw_item(&item, list, assets, gpu, textures, view, scale) {
                 Some(d) => drawn += u32::from(d),
                 None => {
@@ -547,9 +575,32 @@ impl Renderer3d {
                 ..Default::default()
             },
             0,
+            0..layout.byte_len(),
         );
         self.hemisphere = Some((tex, texels));
         Some(tex)
+    }
+
+    fn warm_texture<G: Gpu<Texture = *mut C3dTex>>(
+        &self,
+        item: &Item,
+        assets: &AssetStore,
+        gpu: &mut G,
+        textures: &mut TextureCache<*mut C3dTex>,
+    ) {
+        let Some(id) = item.surface.texture else {
+            return;
+        };
+        if textures
+            .tiles(&*gpu, assets, Source::Texture(id.0))
+            .is_none()
+        {
+            textures.warm(gpu, assets, id.0, 0);
+            return;
+        }
+        for part in self.meshes.parts(item.mesh) {
+            textures.warm(gpu, assets, id.0, part.tile);
+        }
     }
 
     #[allow(clippy::too_many_arguments)]
