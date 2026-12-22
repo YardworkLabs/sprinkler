@@ -180,6 +180,7 @@ mod tests {
             (4096, 3797, 0, Filter::Nearest)
         );
         assert_eq!(super::header(&data), Some(header.clone()));
+        assert!(ember_quad2d::texture::drawable(&data));
         assert_eq!(
             (layout(&header), tiles(&header)),
             (

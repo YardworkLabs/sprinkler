@@ -2,12 +2,18 @@ use std::ops::RangeInclusive;
 use std::sync::LazyLock;
 
 use ember_core::Vec2;
-use ember_core::ember_gfx::{TextureData, TextureFormat, rgba8_byte_len};
+use ember_core::ember_gfx::{CompressedPayload, TextureData, TextureFormat, rgba8_byte_len};
 
 use crate::draw::Quad;
 
 pub fn drawable(data: &TextureData) -> bool {
-    data.array_layers.is_none() && data.width > 0 && data.height > 0 && rgba8(data)
+    data.array_layers.is_none()
+        && data.width > 0
+        && data.height > 0
+        && (matches!(
+            data.compressed.as_deref(),
+            Some(CompressedPayload::Native(_))
+        ) || rgba8(data))
 }
 
 pub fn rgba8(data: &TextureData) -> bool {
