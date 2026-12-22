@@ -397,12 +397,12 @@ pub fn rgba32(color: Color) -> u32 {
         | byte(color.a) << 24
 }
 
-fn visible(quad: &Quad, [x0, y0, x1, y1]: [f32; 4]) -> bool {
-    let reach = (quad.size.x.abs() + quad.size.y.abs()) * 0.5;
-    quad.center.x + reach >= x0
-        && quad.center.x - reach <= x1
-        && quad.center.y + reach >= y0
-        && quad.center.y - reach <= y1
+fn visible(center: Vec2, size: Vec2, [x0, y0, x1, y1]: [f32; 4]) -> bool {
+    let reach = (size.x.abs() + size.y.abs()) * 0.5;
+    center.x + reach >= x0
+        && center.x - reach <= x1
+        && center.y + reach >= y0
+        && center.y - reach <= y1
 }
 
 fn texture(engine: &Engine, id: u64) -> Option<&TextureData> {
@@ -581,6 +581,7 @@ fn hud(engine: &Engine, quads: &[HudQuad], target: Vec2, frame: &mut Frame) {
     order.clear();
     order.extend(0..quads.len());
     order.sort_unstable_by_key(|&i| (quads[i].layer, i));
+    let mut last = (WHITE, rgba32(WHITE));
     for q in order.iter().map(|&i| &quads[i]) {
         let opaque = q.flags.contains(HudQuadFlags::OPAQUE);
         let finite = q.rect.is_finite()
@@ -614,30 +615,39 @@ fn hud(engine: &Engine, quads: &[HudQuad], target: Vec2, frame: &mut Frame) {
                 cut = Some(px);
             }
         }
+        let center = Vec2::new((rect[0] + rect[2]) * 0.5, (rect[1] + rect[3]) * 0.5);
+        let size = Vec2::new(rect[2] - rect[0], rect[3] - rect[1]);
+        if !visible(center, size, [0.0, 0.0, target.x, target.y]) {
+            continue;
+        }
         let color = Color {
             r: q.color.x,
             g: q.color.y,
             b: q.color.z,
             a: if opaque { 1.0 } else { q.color.w },
         };
-        let center = Vec2::new((rect[0] + rect[2]) * 0.5, (rect[1] + rect[3]) * 0.5);
-        let mut quad = Quad::new(
-            source(q.texture.0),
-            center,
-            Vec2::new(rect[2] - rect[0], rect[3] - rect[1]),
-            q.rotation,
-            uv,
-            color,
-        );
-        quad.scissor = cut;
-        quad.blend = if opaque {
+        if last.0 != color {
+            last = (color, rgba32(color));
+        }
+        let blend = if opaque {
             Blend::Opaque
         } else if q.flags.contains(HudQuadFlags::ADDITIVE) {
             Blend::Additive
         } else {
             Blend::Alpha
         };
-        frame.quads.push(quad);
+        frame.quads.push(Quad {
+            source: source(q.texture.0),
+            center,
+            size,
+            angle: q.rotation,
+            uv,
+            colors: [last.1; 4],
+            blend,
+            adjust: None,
+            scissor: cut,
+            view: 0,
+        });
     }
     frame.scratch.hud_order = order;
 }
@@ -724,7 +734,9 @@ pub fn collect(engine: &Engine, target: Vec2, frame: &mut Frame) {
             let mut at = from;
             for i in from..frame.quads.len() {
                 let quad = frame.quads[i];
-                if (quad.view != 0 && quad.view != view.tilted) || visible(&quad, rect) {
+                if (quad.view != 0 && quad.view != view.tilted)
+                    || visible(quad.center, quad.size, rect)
+                {
                     frame.quads[at] = quad;
                     at += 1;
                 }
@@ -894,6 +906,36 @@ mod tests {
                 a: 0.5
             }),
             0x80ff_7f00
+        );
+    }
+
+    #[test]
+    fn hud_quads_keep_their_own_colours_through_runs_of_one_colour() {
+        let mut engine = Engine::new();
+        let half = Vec4::new(0.214, 0.0, 1.0, 0.5);
+        let quad = |color, flags| HudQuad {
+            rect: Vec4::new(10.0, 10.0, 20.0, 4.0),
+            color,
+            flags,
+            ..Default::default()
+        };
+        engine.services.insert(HudLayer {
+            quads: vec![
+                quad(half, HudQuadFlags::default()),
+                quad(half, HudQuadFlags::default()),
+                quad(half, HudQuadFlags::OPAQUE),
+                quad(Vec4::ONE, HudQuadFlags::default()),
+            ],
+        });
+        let colors: Vec<_> = quads(&engine).iter().map(|q| q.colors).collect();
+        assert_eq!(
+            colors,
+            [
+                [0x80ff_007f; 4],
+                [0x80ff_007f; 4],
+                [0xffff_007f; 4],
+                [u32::MAX; 4]
+            ]
         );
     }
 
@@ -1098,6 +1140,37 @@ mod tests {
         );
         assert_eq!((quads[3].blend, quads[3].scissor), (Blend::Additive, None));
         assert_eq!(scissor([-10.0, 0.4, 500.0, 300.0], TOP), [0, 0, 400, 240]);
+    }
+
+    #[test]
+    fn hud_quads_off_the_screen_are_culled_but_edge_quads_stay() {
+        let mut engine = Engine::new();
+        let quad = |x, y, rotation| HudQuad {
+            rect: Vec4::new(x, y, 20.0, 10.0),
+            color: Vec4::ONE,
+            rotation,
+            ..Default::default()
+        };
+        engine.services.insert(HudLayer {
+            quads: vec![
+                quad(430.0, 0.0, 0.0),
+                quad(-40.0, 0.0, 0.0),
+                quad(0.0, 260.0, 0.0),
+                quad(390.0, 235.0, 0.0),
+                quad(-20.0, -10.0, 0.0),
+                quad(-24.0, 0.0, 1.2),
+            ],
+        });
+        let centers = quads(&engine).iter().map(|q| q.center).collect::<Vec<_>>();
+        assert_eq!(
+            centers,
+            [
+                Vec2::new(400.0, 240.0),
+                Vec2::new(-10.0, -5.0),
+                Vec2::new(-14.0, 5.0)
+            ],
+            "touching or rotating into the screen keeps a quad"
+        );
     }
 
     #[test]

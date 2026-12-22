@@ -195,6 +195,8 @@ fn mix(colors: [u32; 4], s: f32, t: f32) -> u32 {
 pub fn srgb_encode(c: f32) -> f32 {
     if c <= 0.003_130_8 {
         c * 12.92
+    } else if c == 1.0 {
+        1.0
     } else {
         1.055 * c.max(0.0).powf(1.0 / 2.4) - 0.055
     }
