@@ -35,17 +35,7 @@ macro_rules! link {
                 register_scratch(addr, len);
             }
 
-            #[unsafe(export_name = "w2c_ember0x2Dhost_moduleMask")]
-            extern "C" fn module_mask_import(_: *mut ::core::ffi::c_void) -> i32 {
-                module_mask()
-            }
-
-            #[unsafe(export_name = "w2c_ember0x2Dhost_moduleMaskHigh")]
-            extern "C" fn module_mask_high_import(_: *mut ::core::ffi::c_void) -> i32 {
-                module_mask_high()
-            }
-
-            #[unsafe(export_name = "w2c_ember0x2Dhost_moduleVersion")]
+            #[unsafe(export_name = "w2c_ember0x2Dhost_module_version")]
             extern "C" fn module_version_import(_: *mut ::core::ffi::c_void, slot: i32) -> i32 {
                 module_version(slot)
             }
