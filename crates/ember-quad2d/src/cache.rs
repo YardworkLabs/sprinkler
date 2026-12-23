@@ -105,7 +105,7 @@ impl<T: Copy> TextureCache<T> {
         let data = assets
             .textures
             .get(TextureId(id))
-            .filter(|data| drawable(data))?;
+            .filter(|data| !data.is_compressed() && drawable(data))?;
         let layout = Layout::for_image(data.width, data.height, G::SIDES);
         let linear = data.sampler.mag == Filter::Linear;
         let old = self.textures.remove(&id);
