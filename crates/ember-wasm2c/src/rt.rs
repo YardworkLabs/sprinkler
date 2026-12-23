@@ -103,12 +103,11 @@ impl Scratch {
 }
 
 pub fn module_mask() -> i32 {
-    HOST_API
-        .slots()
-        .iter()
-        .enumerate()
-        .filter(|(_, header)| !header.is_null())
-        .fold(0, |mask, (i, _)| mask | 1 << i)
+    HOST_API.served(0) as i32
+}
+
+pub fn module_mask_high() -> i32 {
+    HOST_API.served(32) as i32
 }
 
 pub fn module_version(slot: i32) -> i32 {

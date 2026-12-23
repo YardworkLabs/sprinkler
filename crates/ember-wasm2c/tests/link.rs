@@ -29,6 +29,8 @@ unsafe extern "C" fn twine_wasm2c_out(leaves: u32, values: *const f64) {
 unsafe extern "C" {
     #[link_name = "w2c_ember0x2Dhost_moduleMask"]
     fn module_mask_import(instance: *mut c_void) -> i32;
+    #[link_name = "w2c_ember0x2Dhost_moduleMaskHigh"]
+    fn module_mask_high_import(instance: *mut c_void) -> i32;
     #[link_name = "w2c_ember0x2Dhost_moduleVersion"]
     fn module_version_import(instance: *mut c_void, slot: i32) -> i32;
     #[link_name = "w2c_ember0x2Dhost_registerScratch"]
@@ -64,14 +66,16 @@ fn the_host_imports_report_the_engine_tables() {
     let _serial = SERIAL.lock().unwrap();
     let instance = std::ptr::null_mut();
     // SAFETY: the imports ignore the instance pointer and read the static memory above.
-    let (mask, core_version, missing) = unsafe {
+    let (mask, mask_high, core_version, missing) = unsafe {
         (
             module_mask_import(instance),
+            module_mask_high_import(instance),
             module_version_import(instance, 0),
             module_version_import(instance, -1),
         )
     };
     assert_ne!(mask & 1, 0, "the core table is always present");
+    assert_eq!(mask_high, 0, "no module past slot 31 is linked here");
     assert!(core_version > 0);
     assert_eq!(missing, 0);
     // SAFETY: as above.

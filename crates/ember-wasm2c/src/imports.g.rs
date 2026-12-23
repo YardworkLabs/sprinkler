@@ -8,7 +8,7 @@
 pub const SCRATCH_LEN: usize = 107;
 
 /// `out` leaf counts of the `_sink` imports: the script exports `ember_wasm_out_<n>` for each.
-pub const OUT_SINK_LEAVES: &[usize] = &[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 16, 17, 18, 19, 20, 22, 23, 24, 26, 30, 47, 48, 53, 74, 107];
+pub const OUT_SINK_LEAVES: &[usize] = &[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 16, 17, 18, 19, 22, 23, 24, 26, 30, 33, 47, 48, 53, 74, 107];
 
 /// The script module's imports from "ember" and "ember-host".
 #[doc(hidden)]
@@ -87,10 +87,6 @@ macro_rules! imports {
             out_sink(&v);
         }
 
-        fn out_sink_20(v: [f64; 20]) {
-            out_sink(&v);
-        }
-
         fn out_sink_22(v: [f64; 22]) {
             out_sink(&v);
         }
@@ -108,6 +104,10 @@ macro_rules! imports {
         }
 
         fn out_sink_30(v: [f64; 30]) {
+            out_sink(&v);
+        }
+
+        fn out_sink_33(v: [f64; 33]) {
             out_sink(&v);
         }
 
@@ -6716,11 +6716,11 @@ macro_rules! imports {
         }
 
         #[unsafe(export_name = "w2c_ember_ember_web_render_node_light_set")]
-        extern "C" fn ember_web_render_node_light_set(_: *mut ::core::ffi::c_void, node: f64, light_size: u32, light_kind: u32, light_color_x: f32, light_color_y: f32, light_color_z: f32, light_intensity: f32, light_range: f32, light_decay: f32, light_angle: f32, light_penumbra: f32, light_cast_shadows: u32, light_shadow_map_size: u32, light_shadow_bias: f32, light_shadow_normal_bias: f32, light_shadow_near: f32, light_shadow_hard: u32, light_source_radius: f32, light_has_source_radius: u32, light_rect_width: f32, light_rect_height: f32) -> i32 {
+        extern "C" fn ember_web_render_node_light_set(_: *mut ::core::ffi::c_void, node: f64, light_size: u32, light_kind: u32, light_color_x: f32, light_color_y: f32, light_color_z: f32, light_intensity: f32, light_range: f32, light_decay: f32, light_angle: f32, light_penumbra: f32, light_cast_shadows: u32, light_shadow_map_size: u32, light_shadow_bias: f32, light_shadow_normal_bias: f32, light_shadow_near: f32, light_shadow_hard: u32, light_source_radius: f32, light_has_source_radius: u32, light_rect_width: f32, light_rect_height: f32, light_cookie: f64, light_ies_profile: f64) -> i32 {
             // SAFETY: HostApi slots are null or point to 'static tables.
             let Some(table) = (unsafe { HOST_API.render.as_ref() }) else { return 0 };
             let Some(node) = u64_from_js(node) else { return 0 };
-            let light = LocalLightDesc { size: light_size, kind: light_kind, color: Vec3 { x: light_color_x, y: light_color_y, z: light_color_z }, intensity: light_intensity, range: light_range, decay: light_decay, angle: light_angle, penumbra: light_penumbra, cast_shadows: light_cast_shadows, shadow_map_size: light_shadow_map_size, shadow_bias: light_shadow_bias, shadow_normal_bias: light_shadow_normal_bias, shadow_near: light_shadow_near, shadow_hard: light_shadow_hard, source_radius: light_source_radius, has_source_radius: light_has_source_radius, rect_width: light_rect_width, rect_height: light_rect_height };
+            let light = LocalLightDesc { size: light_size, kind: light_kind, color: Vec3 { x: light_color_x, y: light_color_y, z: light_color_z }, intensity: light_intensity, range: light_range, decay: light_decay, angle: light_angle, penumbra: light_penumbra, cast_shadows: light_cast_shadows, shadow_map_size: light_shadow_map_size, shadow_bias: light_shadow_bias, shadow_normal_bias: light_shadow_normal_bias, shadow_near: light_shadow_near, shadow_hard: light_shadow_hard, source_radius: light_source_radius, has_source_radius: light_has_source_radius, rect_width: light_rect_width, rect_height: light_rect_height, cookie: Texture(light_cookie as u64), ies_profile: Texture(light_ies_profile as u64) };
             // SAFETY: every pointer is to a local or to a span buffer sized for the call.
             unsafe { (table.node_light_set)(node, &light) }
         }
@@ -6734,7 +6734,7 @@ macro_rules! imports {
             // SAFETY: every pointer is to a local or to a span buffer sized for the call.
             let r = unsafe { (table.node_light_get)(node, &mut light) };
             if r != 0 {
-                out_sink_20([f64::from(light.size), f64::from(light.kind), f64::from(light.color.x), f64::from(light.color.y), f64::from(light.color.z), f64::from(light.intensity), f64::from(light.range), f64::from(light.decay), f64::from(light.angle), f64::from(light.penumbra), f64::from(light.cast_shadows), f64::from(light.shadow_map_size), f64::from(light.shadow_bias), f64::from(light.shadow_normal_bias), f64::from(light.shadow_near), f64::from(light.shadow_hard), f64::from(light.source_radius), f64::from(light.has_source_radius), f64::from(light.rect_width), f64::from(light.rect_height)]);
+                out_sink_22([f64::from(light.size), f64::from(light.kind), f64::from(light.color.x), f64::from(light.color.y), f64::from(light.color.z), f64::from(light.intensity), f64::from(light.range), f64::from(light.decay), f64::from(light.angle), f64::from(light.penumbra), f64::from(light.cast_shadows), f64::from(light.shadow_map_size), f64::from(light.shadow_bias), f64::from(light.shadow_normal_bias), f64::from(light.shadow_near), f64::from(light.shadow_hard), f64::from(light.source_radius), f64::from(light.has_source_radius), f64::from(light.rect_width), f64::from(light.rect_height), light.cookie.0 as f64, light.ies_profile.0 as f64]);
             }
             r
         }
@@ -7829,6 +7829,329 @@ macro_rules! imports {
             // SAFETY: every pointer is to a local or to a span buffer sized for the call.
             unsafe { (table.hud_second_size)(&mut size) };
             out_sink_2([f64::from(size.x), f64::from(size.y)]);
+        }
+
+        #[unsafe(export_name = "w2c_ember_ember_web_render_pipeline_set")]
+        extern "C" fn ember_web_render_pipeline_set(_: *mut ::core::ffi::c_void, pipeline: u32) -> i32 {
+            // SAFETY: HostApi slots are null or point to 'static tables.
+            let Some(table) = (unsafe { HOST_API.render.as_ref() }) else { return 0 };
+            // SAFETY: every pointer is to a local or to a span buffer sized for the call.
+            unsafe { (table.pipeline_set)(pipeline) }
+        }
+
+        #[unsafe(export_name = "w2c_ember_ember_web_render_pipeline_get")]
+        extern "C" fn ember_web_render_pipeline_get(_: *mut ::core::ffi::c_void) -> u32 {
+            // SAFETY: HostApi slots are null or point to 'static tables.
+            let Some(table) = (unsafe { HOST_API.render.as_ref() }) else { return 0 };
+            // SAFETY: every pointer is to a local or to a span buffer sized for the call.
+            unsafe { (table.pipeline_get)() }
+        }
+
+        #[unsafe(export_name = "w2c_ember_ember_web_render_pipeline_compare_set")]
+        extern "C" fn ember_web_render_pipeline_compare_set(_: *mut ::core::ffi::c_void, split: f32) -> i32 {
+            // SAFETY: HostApi slots are null or point to 'static tables.
+            let Some(table) = (unsafe { HOST_API.render.as_ref() }) else { return 0 };
+            // SAFETY: every pointer is to a local or to a span buffer sized for the call.
+            unsafe { (table.pipeline_compare_set)(split) }
+        }
+
+        #[unsafe(export_name = "w2c_ember_ember_web_render_pipeline_compare_get")]
+        extern "C" fn ember_web_render_pipeline_compare_get(_: *mut ::core::ffi::c_void) -> f32 {
+            // SAFETY: HostApi slots are null or point to 'static tables.
+            let Some(table) = (unsafe { HOST_API.render.as_ref() }) else { return 0.0 };
+            // SAFETY: every pointer is to a local or to a span buffer sized for the call.
+            unsafe { (table.pipeline_compare_get)() }
+        }
+
+        #[unsafe(export_name = "w2c_ember_ember_web_render_render_setting_count")]
+        extern "C" fn ember_web_render_render_setting_count(_: *mut ::core::ffi::c_void) -> u32 {
+            // SAFETY: HostApi slots are null or point to 'static tables.
+            let Some(table) = (unsafe { HOST_API.render.as_ref() }) else { return 0 };
+            // SAFETY: every pointer is to a local or to a span buffer sized for the call.
+            unsafe { (table.render_setting_count)() }
+        }
+
+        #[unsafe(export_name = "w2c_ember_ember_web_render_render_setting_info_sink")]
+        extern "C" fn ember_web_render_render_setting_info_sink(_: *mut ::core::ffi::c_void, index: u32) -> i32 {
+            // SAFETY: HostApi slots are null or point to 'static tables.
+            let Some(table) = (unsafe { HOST_API.render.as_ref() }) else { return 0 };
+            // SAFETY: all-zero is a valid `RenderSettingInfo` (POD).
+            let mut info: RenderSettingInfo = unsafe { ::core::mem::zeroed() };
+            // SAFETY: every pointer is to a local or to a span buffer sized for the call.
+            let r = unsafe { (table.render_setting_info)(index, &mut info) };
+            if r != 0 {
+                out_sink_7([f64::from(info.kind), f64::from(info.value), f64::from(info.min), f64::from(info.max), f64::from(info.step), f64::from(info.option_count), f64::from(info.overridden)]);
+            }
+            r
+        }
+
+        #[unsafe(export_name = "w2c_ember0x2Dhost_renderRenderSettingKey")]
+        extern "C" fn host_ember_web_render_render_setting_key(_: *mut ::core::ffi::c_void, p_index: f64, p_name: u32, p_name_count: i32) -> f64 {
+            let mem = memory();
+            // SAFETY: HostApi slots are null or point to 'static tables.
+            let Some(table) = (unsafe { HOST_API.render.as_ref() }) else { return 0.0 };
+            let Some(mut p_name_buf) = mem.out_span(p_name, p_name_count, 1, unsafe { ::core::mem::zeroed::<u8>() }) else { return 0.0 };
+            // SAFETY: every pointer is to a local or a buffer sized for the call.
+            let r = unsafe { (table.render_setting_key)(p_index as u32, p_name_buf.as_mut_ptr(), p_name_buf.len() as u32) };
+            let r = r.min(p_name_buf.len() as u32);
+            mem.set_bytes(p_name, &p_name_buf[..r as usize]);
+            f64::from(r)
+        }
+
+        #[unsafe(export_name = "w2c_ember0x2Dhost_renderRenderSettingLabel")]
+        extern "C" fn host_ember_web_render_render_setting_label(_: *mut ::core::ffi::c_void, p_index: f64, p_name: u32, p_name_count: i32) -> f64 {
+            let mem = memory();
+            // SAFETY: HostApi slots are null or point to 'static tables.
+            let Some(table) = (unsafe { HOST_API.render.as_ref() }) else { return 0.0 };
+            let Some(mut p_name_buf) = mem.out_span(p_name, p_name_count, 1, unsafe { ::core::mem::zeroed::<u8>() }) else { return 0.0 };
+            // SAFETY: every pointer is to a local or a buffer sized for the call.
+            let r = unsafe { (table.render_setting_label)(p_index as u32, p_name_buf.as_mut_ptr(), p_name_buf.len() as u32) };
+            let r = r.min(p_name_buf.len() as u32);
+            mem.set_bytes(p_name, &p_name_buf[..r as usize]);
+            f64::from(r)
+        }
+
+        #[unsafe(export_name = "w2c_ember0x2Dhost_renderRenderSettingGroup")]
+        extern "C" fn host_ember_web_render_render_setting_group(_: *mut ::core::ffi::c_void, p_index: f64, p_name: u32, p_name_count: i32) -> f64 {
+            let mem = memory();
+            // SAFETY: HostApi slots are null or point to 'static tables.
+            let Some(table) = (unsafe { HOST_API.render.as_ref() }) else { return 0.0 };
+            let Some(mut p_name_buf) = mem.out_span(p_name, p_name_count, 1, unsafe { ::core::mem::zeroed::<u8>() }) else { return 0.0 };
+            // SAFETY: every pointer is to a local or a buffer sized for the call.
+            let r = unsafe { (table.render_setting_group)(p_index as u32, p_name_buf.as_mut_ptr(), p_name_buf.len() as u32) };
+            let r = r.min(p_name_buf.len() as u32);
+            mem.set_bytes(p_name, &p_name_buf[..r as usize]);
+            f64::from(r)
+        }
+
+        #[unsafe(export_name = "w2c_ember0x2Dhost_renderRenderSettingOption")]
+        extern "C" fn host_ember_web_render_render_setting_option(_: *mut ::core::ffi::c_void, p_index: f64, p_option: f64, p_name: u32, p_name_count: i32) -> f64 {
+            let mem = memory();
+            // SAFETY: HostApi slots are null or point to 'static tables.
+            let Some(table) = (unsafe { HOST_API.render.as_ref() }) else { return 0.0 };
+            let Some(mut p_name_buf) = mem.out_span(p_name, p_name_count, 1, unsafe { ::core::mem::zeroed::<u8>() }) else { return 0.0 };
+            // SAFETY: every pointer is to a local or a buffer sized for the call.
+            let r = unsafe { (table.render_setting_option)(p_index as u32, p_option as u32, p_name_buf.as_mut_ptr(), p_name_buf.len() as u32) };
+            let r = r.min(p_name_buf.len() as u32);
+            mem.set_bytes(p_name, &p_name_buf[..r as usize]);
+            f64::from(r)
+        }
+
+        #[unsafe(export_name = "w2c_ember0x2Dhost_renderRenderSettingFind")]
+        extern "C" fn host_ember_web_render_render_setting_find(_: *mut ::core::ffi::c_void, p_key: u32, p_key_len: i32) -> i32 {
+            let mem = memory();
+            // SAFETY: HostApi slots are null or point to 'static tables.
+            let Some(table) = (unsafe { HOST_API.render.as_ref() }) else { return 0 };
+            let Some(p_key) = mem.utf16(p_key, p_key_len) else { return 0 };
+            // SAFETY: every pointer is to a local or a buffer sized for the call.
+            let r = unsafe { (table.render_setting_find)(p_key.as_ptr(), p_key.len()) };
+            r
+        }
+
+        #[unsafe(export_name = "w2c_ember0x2Dutf8_renderRenderSettingFind")]
+        extern "C" fn utf8_ember_web_render_render_setting_find(_: *mut ::core::ffi::c_void, p_key: u32, p_key_len: i32) -> i32 {
+            let mem = memory();
+            // SAFETY: HostApi slots are null or point to 'static tables.
+            let Some(table) = (unsafe { HOST_API.render.as_ref() }) else { return 0 };
+            let Some(p_key) = mem.bytes(p_key, p_key_len) else { return 0 };
+            // SAFETY: every pointer is to a local or a buffer sized for the call.
+            let r = unsafe { (table.render_setting_find)(p_key.as_ptr(), p_key.len()) };
+            r
+        }
+
+        #[unsafe(export_name = "w2c_ember0x2Dhost_renderRenderSettingGet")]
+        extern "C" fn host_ember_web_render_render_setting_get(_: *mut ::core::ffi::c_void, p_key: u32, p_key_len: i32) -> i32 {
+            let mem = memory();
+            // SAFETY: HostApi slots are null or point to 'static tables.
+            let Some(table) = (unsafe { HOST_API.render.as_ref() }) else { return 0 };
+            let Some(scratch) = scratch(mem) else { return 0 };
+            let Some(p_key) = mem.utf16(p_key, p_key_len) else { return 0 };
+            let mut p_value: f32 = unsafe { ::core::mem::zeroed::<f32>() };
+            // SAFETY: every pointer is to a local or a buffer sized for the call.
+            let r = unsafe { (table.render_setting_get)(p_key.as_ptr(), p_key.len(), &mut p_value) };
+            if r != 0 {
+                scratch.set(0, f64::from(p_value));
+            }
+            r
+        }
+
+        #[unsafe(export_name = "w2c_ember0x2Dhost_renderRenderSettingSet")]
+        extern "C" fn host_ember_web_render_render_setting_set(_: *mut ::core::ffi::c_void, p_key: u32, p_key_len: i32, p_value: f64) -> i32 {
+            let mem = memory();
+            // SAFETY: HostApi slots are null or point to 'static tables.
+            let Some(table) = (unsafe { HOST_API.render.as_ref() }) else { return 0 };
+            let Some(p_key) = mem.utf16(p_key, p_key_len) else { return 0 };
+            // SAFETY: every pointer is to a local or a buffer sized for the call.
+            let r = unsafe { (table.render_setting_set)(p_key.as_ptr(), p_key.len(), p_value as f32) };
+            r
+        }
+
+        #[unsafe(export_name = "w2c_ember0x2Dutf8_renderRenderSettingSet")]
+        extern "C" fn utf8_ember_web_render_render_setting_set(_: *mut ::core::ffi::c_void, p_key: u32, p_key_len: i32, p_value: f64) -> i32 {
+            let mem = memory();
+            // SAFETY: HostApi slots are null or point to 'static tables.
+            let Some(table) = (unsafe { HOST_API.render.as_ref() }) else { return 0 };
+            let Some(p_key) = mem.bytes(p_key, p_key_len) else { return 0 };
+            // SAFETY: every pointer is to a local or a buffer sized for the call.
+            let r = unsafe { (table.render_setting_set)(p_key.as_ptr(), p_key.len(), p_value as f32) };
+            r
+        }
+
+        #[unsafe(export_name = "w2c_ember0x2Dhost_renderRenderSettingReset")]
+        extern "C" fn host_ember_web_render_render_setting_reset(_: *mut ::core::ffi::c_void, p_key: u32, p_key_len: i32) -> i32 {
+            let mem = memory();
+            // SAFETY: HostApi slots are null or point to 'static tables.
+            let Some(table) = (unsafe { HOST_API.render.as_ref() }) else { return 0 };
+            let Some(p_key) = mem.utf16(p_key, p_key_len) else { return 0 };
+            // SAFETY: every pointer is to a local or a buffer sized for the call.
+            let r = unsafe { (table.render_setting_reset)(p_key.as_ptr(), p_key.len()) };
+            r
+        }
+
+        #[unsafe(export_name = "w2c_ember0x2Dutf8_renderRenderSettingReset")]
+        extern "C" fn utf8_ember_web_render_render_setting_reset(_: *mut ::core::ffi::c_void, p_key: u32, p_key_len: i32) -> i32 {
+            let mem = memory();
+            // SAFETY: HostApi slots are null or point to 'static tables.
+            let Some(table) = (unsafe { HOST_API.render.as_ref() }) else { return 0 };
+            let Some(p_key) = mem.bytes(p_key, p_key_len) else { return 0 };
+            // SAFETY: every pointer is to a local or a buffer sized for the call.
+            let r = unsafe { (table.render_setting_reset)(p_key.as_ptr(), p_key.len()) };
+            r
+        }
+
+        #[unsafe(export_name = "w2c_ember_ember_web_render_node_ambient_occluder_set")]
+        extern "C" fn ember_web_render_node_ambient_occluder_set(_: *mut ::core::ffi::c_void, node: f64, center_x: f32, center_y: f32, center_z: f32, size_x: f32, size_y: f32, size_z: f32) -> i32 {
+            // SAFETY: HostApi slots are null or point to 'static tables.
+            let Some(table) = (unsafe { HOST_API.render.as_ref() }) else { return 0 };
+            let Some(node) = u64_from_js(node) else { return 0 };
+            let center = Vec3 { x: center_x, y: center_y, z: center_z };
+            let size = Vec3 { x: size_x, y: size_y, z: size_z };
+            // SAFETY: every pointer is to a local or to a span buffer sized for the call.
+            unsafe { (table.node_ambient_occluder_set)(node, &center, &size) }
+        }
+
+        #[unsafe(export_name = "w2c_ember_ember_web_render_node_ambient_occluder_remove")]
+        extern "C" fn ember_web_render_node_ambient_occluder_remove(_: *mut ::core::ffi::c_void, node: f64) -> i32 {
+            // SAFETY: HostApi slots are null or point to 'static tables.
+            let Some(table) = (unsafe { HOST_API.render.as_ref() }) else { return 0 };
+            let Some(node) = u64_from_js(node) else { return 0 };
+            // SAFETY: every pointer is to a local or to a span buffer sized for the call.
+            unsafe { (table.node_ambient_occluder_remove)(node) }
+        }
+
+        #[unsafe(export_name = "w2c_ember0x2Dhost_renderIesProfileFromText")]
+        extern "C" fn host_ember_web_render_ies_profile_from_text(_: *mut ::core::ffi::c_void, p_name: u32, p_name_len: i32, p_ies: u32, p_ies_len: i32) -> f64 {
+            let mem = memory();
+            // SAFETY: HostApi slots are null or point to 'static tables.
+            let Some(table) = (unsafe { HOST_API.render.as_ref() }) else { return 0.0 };
+            let Some(p_name) = mem.utf16(p_name, p_name_len) else { return 0.0 };
+            let Some(p_ies) = mem.utf16(p_ies, p_ies_len) else { return 0.0 };
+            // SAFETY: every pointer is to a local or a buffer sized for the call.
+            let r = unsafe { (table.ies_profile_from_text)(p_name.as_ptr(), p_name.len(), p_ies.as_ptr(), p_ies.len()) };
+            handle_to_js("host_ember_web_render_ies_profile_from_text", r.0)
+        }
+
+        #[unsafe(export_name = "w2c_ember0x2Dutf8_renderIesProfileFromText")]
+        extern "C" fn utf8_ember_web_render_ies_profile_from_text(_: *mut ::core::ffi::c_void, p_name: u32, p_name_len: i32, p_ies: u32, p_ies_len: i32) -> f64 {
+            let mem = memory();
+            // SAFETY: HostApi slots are null or point to 'static tables.
+            let Some(table) = (unsafe { HOST_API.render.as_ref() }) else { return 0.0 };
+            let Some(p_name) = mem.bytes(p_name, p_name_len) else { return 0.0 };
+            let Some(p_ies) = mem.bytes(p_ies, p_ies_len) else { return 0.0 };
+            // SAFETY: every pointer is to a local or a buffer sized for the call.
+            let r = unsafe { (table.ies_profile_from_text)(p_name.as_ptr(), p_name.len(), p_ies.as_ptr(), p_ies.len()) };
+            handle_to_js("utf8_ember_web_render_ies_profile_from_text", r.0)
+        }
+
+        #[unsafe(export_name = "w2c_ember0x2Dhost_renderIesTiltFactor")]
+        extern "C" fn host_ember_web_render_ies_tilt_factor(_: *mut ::core::ffi::c_void, p_ies: u32, p_ies_len: i32, p_external_tilt: u32, p_external_tilt_len: i32, p_lamp_tilt_degrees: f64) -> i32 {
+            let mem = memory();
+            // SAFETY: HostApi slots are null or point to 'static tables.
+            let Some(table) = (unsafe { HOST_API.render.as_ref() }) else { return 0 };
+            let Some(scratch) = scratch(mem) else { return 0 };
+            let Some(p_ies) = mem.utf16(p_ies, p_ies_len) else { return 0 };
+            let Some(p_external_tilt) = mem.utf16(p_external_tilt, p_external_tilt_len) else { return 0 };
+            let mut p_factor: f32 = unsafe { ::core::mem::zeroed::<f32>() };
+            // SAFETY: every pointer is to a local or a buffer sized for the call.
+            let r = unsafe { (table.ies_tilt_factor)(p_ies.as_ptr(), p_ies.len(), p_external_tilt.as_ptr(), p_external_tilt.len(), p_lamp_tilt_degrees as f32, &mut p_factor) };
+            if r != 0 {
+                scratch.set(0, f64::from(p_factor));
+            }
+            r
+        }
+
+        #[unsafe(export_name = "w2c_ember_ember_web_render_material_layers_get_sink")]
+        extern "C" fn ember_web_render_material_layers_get_sink(_: *mut ::core::ffi::c_void, material: f64) -> i32 {
+            // SAFETY: HostApi slots are null or point to 'static tables.
+            let Some(table) = (unsafe { HOST_API.render.as_ref() }) else { return 0 };
+            let Some(material) = handle_from_js(material) else { return 0 };
+            let mut desc = MaterialLayerDesc::default();
+            // SAFETY: every pointer is to a local or to a span buffer sized for the call.
+            let r = unsafe { (table.material_layers_get)(Material(material), &mut desc) };
+            if r != 0 {
+                out_sink_33([f64::from(desc.size), f64::from(desc.clearcoat), f64::from(desc.clearcoat_roughness), f64::from(desc.clearcoat_normal_scale), f64::from(desc.sheen_color.x), f64::from(desc.sheen_color.y), f64::from(desc.sheen_color.z), f64::from(desc.sheen_roughness), f64::from(desc.anisotropy), f64::from(desc.anisotropy_rotation), f64::from(desc.transmission), f64::from(desc.ior), f64::from(desc.iridescence), f64::from(desc.film_ior), f64::from(desc.film_thickness_min), f64::from(desc.film_thickness_max), f64::from(desc.thickness), f64::from(desc.attenuation_color.x), f64::from(desc.attenuation_color.y), f64::from(desc.attenuation_color.z), f64::from(desc.attenuation_distance), f64::from(desc.flake_strength), f64::from(desc.flake_density), f64::from(desc.scattering_color.x), f64::from(desc.scattering_color.y), f64::from(desc.scattering_color.z), f64::from(desc.scattering_radius), f64::from(desc.hair), f64::from(desc.hair_cuticle_angle), f64::from(desc.hair_scattering), f64::from(desc.fur_length), f64::from(desc.fur_density), f64::from(desc.fur_bend)]);
+            }
+            r
+        }
+
+        #[unsafe(export_name = "w2c_ember_ember_web_render_material_layers_set")]
+        extern "C" fn ember_web_render_material_layers_set(_: *mut ::core::ffi::c_void, material: f64, desc_size: u32, desc_clearcoat: f32, desc_clearcoat_roughness: f32, desc_clearcoat_normal_scale: f32, desc_sheen_color_x: f32, desc_sheen_color_y: f32, desc_sheen_color_z: f32, desc_sheen_roughness: f32, desc_anisotropy: f32, desc_anisotropy_rotation: f32, desc_transmission: f32, desc_ior: f32, desc_iridescence: f32, desc_film_ior: f32, desc_film_thickness_min: f32, desc_film_thickness_max: f32, desc_thickness: f32, desc_attenuation_color_x: f32, desc_attenuation_color_y: f32, desc_attenuation_color_z: f32, desc_attenuation_distance: f32, desc_flake_strength: f32, desc_flake_density: f32, desc_scattering_color_x: f32, desc_scattering_color_y: f32, desc_scattering_color_z: f32, desc_scattering_radius: f32, desc_hair: u32, desc_hair_cuticle_angle: f32, desc_hair_scattering: f32, desc_fur_length: f32, desc_fur_density: f32, desc_fur_bend: f32) -> i32 {
+            // SAFETY: HostApi slots are null or point to 'static tables.
+            let Some(table) = (unsafe { HOST_API.render.as_ref() }) else { return 0 };
+            let Some(material) = handle_from_js(material) else { return 0 };
+            let desc = MaterialLayerDesc { size: desc_size, clearcoat: desc_clearcoat, clearcoat_roughness: desc_clearcoat_roughness, clearcoat_normal_scale: desc_clearcoat_normal_scale, sheen_color: Vec3 { x: desc_sheen_color_x, y: desc_sheen_color_y, z: desc_sheen_color_z }, sheen_roughness: desc_sheen_roughness, anisotropy: desc_anisotropy, anisotropy_rotation: desc_anisotropy_rotation, transmission: desc_transmission, ior: desc_ior, iridescence: desc_iridescence, film_ior: desc_film_ior, film_thickness_min: desc_film_thickness_min, film_thickness_max: desc_film_thickness_max, thickness: desc_thickness, attenuation_color: Vec3 { x: desc_attenuation_color_x, y: desc_attenuation_color_y, z: desc_attenuation_color_z }, attenuation_distance: desc_attenuation_distance, flake_strength: desc_flake_strength, flake_density: desc_flake_density, scattering_color: Vec3 { x: desc_scattering_color_x, y: desc_scattering_color_y, z: desc_scattering_color_z }, scattering_radius: desc_scattering_radius, hair: desc_hair, hair_cuticle_angle: desc_hair_cuticle_angle, hair_scattering: desc_hair_scattering, fur_length: desc_fur_length, fur_density: desc_fur_density, fur_bend: desc_fur_bend };
+            // SAFETY: every pointer is to a local or to a span buffer sized for the call.
+            unsafe { (table.material_layers_set)(Material(material), &desc) }
+        }
+
+        #[unsafe(export_name = "w2c_ember_ember_web_render_camera_physical_set")]
+        extern "C" fn ember_web_render_camera_physical_set(_: *mut ::core::ffi::c_void, value_f_stop: f32, value_shutter_seconds: f32, value_iso: f32, value_sensor_height_mm: f32) {
+            // SAFETY: HostApi slots are null or point to 'static tables.
+            let Some(table) = (unsafe { HOST_API.render.as_ref() }) else { return };
+            let value = PhysicalCameraDesc { f_stop: value_f_stop, shutter_seconds: value_shutter_seconds, iso: value_iso, sensor_height_mm: value_sensor_height_mm };
+            // SAFETY: every pointer is to a local or to a span buffer sized for the call.
+            unsafe { (table.camera_physical_set)(&value) };
+        }
+
+        #[unsafe(export_name = "w2c_ember_ember_web_render_camera_physical_get_sink")]
+        extern "C" fn ember_web_render_camera_physical_get_sink(_: *mut ::core::ffi::c_void) -> i32 {
+            // SAFETY: HostApi slots are null or point to 'static tables.
+            let Some(table) = (unsafe { HOST_API.render.as_ref() }) else { return 0 };
+            // SAFETY: all-zero is a valid `PhysicalCameraDesc` (POD).
+            let mut value: PhysicalCameraDesc = unsafe { ::core::mem::zeroed() };
+            // SAFETY: every pointer is to a local or to a span buffer sized for the call.
+            let r = unsafe { (table.camera_physical_get)(&mut value) };
+            if r != 0 {
+                out_sink_4([f64::from(value.f_stop), f64::from(value.shutter_seconds), f64::from(value.iso), f64::from(value.sensor_height_mm)]);
+            }
+            r
+        }
+
+        #[unsafe(export_name = "w2c_ember_ember_web_render_camera_physical_clear")]
+        extern "C" fn ember_web_render_camera_physical_clear(_: *mut ::core::ffi::c_void) {
+            // SAFETY: HostApi slots are null or point to 'static tables.
+            let Some(table) = (unsafe { HOST_API.render.as_ref() }) else { return };
+            // SAFETY: every pointer is to a local or to a span buffer sized for the call.
+            unsafe { (table.camera_physical_clear)() };
+        }
+
+        #[unsafe(export_name = "w2c_ember_ember_web_render_node_spin_set")]
+        extern "C" fn ember_web_render_node_spin_set(_: *mut ::core::ffi::c_void, node: f64, spin_center_x: f32, spin_center_y: f32, spin_center_z: f32, spin_axis_x: f32, spin_axis_y: f32, spin_axis_z: f32, spin_angular_velocity: f32, spin_radius: f32, spin_width: f32) -> i32 {
+            // SAFETY: HostApi slots are null or point to 'static tables.
+            let Some(table) = (unsafe { HOST_API.render.as_ref() }) else { return 0 };
+            let Some(node) = u64_from_js(node) else { return 0 };
+            let spin = NodeSpinDesc { center: Vec3 { x: spin_center_x, y: spin_center_y, z: spin_center_z }, axis: Vec3 { x: spin_axis_x, y: spin_axis_y, z: spin_axis_z }, angular_velocity: spin_angular_velocity, radius: spin_radius, width: spin_width };
+            // SAFETY: every pointer is to a local or to a span buffer sized for the call.
+            unsafe { (table.node_spin_set)(node, &spin) }
+        }
+
+        #[unsafe(export_name = "w2c_ember_ember_web_render_node_spin_remove")]
+        extern "C" fn ember_web_render_node_spin_remove(_: *mut ::core::ffi::c_void, node: f64) -> i32 {
+            // SAFETY: HostApi slots are null or point to 'static tables.
+            let Some(table) = (unsafe { HOST_API.render.as_ref() }) else { return 0 };
+            let Some(node) = u64_from_js(node) else { return 0 };
+            // SAFETY: every pointer is to a local or to a span buffer sized for the call.
+            unsafe { (table.node_spin_remove)(node) }
         }
 
         #[unsafe(export_name = "w2c_ember_ember_web_query_collider_add")]
@@ -13551,6 +13874,92 @@ macro_rules! imports {
             r as f64
         }
 
+        #[unsafe(export_name = "w2c_ember_ember_web_sync_peer_latency_sink")]
+        extern "C" fn ember_web_sync_peer_latency_sink(_: *mut ::core::ffi::c_void, peer: u32) -> i32 {
+            // SAFETY: HostApi slots are null or point to 'static tables.
+            let Some(table) = (unsafe { HOST_API.sync.as_ref() }) else { return 0 };
+            // SAFETY: all-zero is a valid `SyncLatency` (POD).
+            let mut latency: SyncLatency = unsafe { ::core::mem::zeroed() };
+            // SAFETY: every pointer is to a local or to a span buffer sized for the call.
+            let r = unsafe { (table.peer_latency)(peer, &mut latency) };
+            if r != 0 {
+                out_sink_3([f64::from(latency.round_trip), f64::from(latency.jitter), f64::from(latency.age)]);
+            }
+            r
+        }
+
+        #[unsafe(export_name = "w2c_ember_ember_web_sync_probes")]
+        extern "C" fn ember_web_sync_probes(_: *mut ::core::ffi::c_void, interval_ms: u32, timeout_ms: u32) -> i32 {
+            // SAFETY: HostApi slots are null or point to 'static tables.
+            let Some(table) = (unsafe { HOST_API.sync.as_ref() }) else { return 0 };
+            // SAFETY: every pointer is to a local or to a span buffer sized for the call.
+            unsafe { (table.probes)(interval_ms, timeout_ms) }
+        }
+
+        #[unsafe(export_name = "w2c_ember_ember_web_sync_predict")]
+        extern "C" fn ember_web_sync_predict(_: *mut ::core::ffi::c_void, entity: u32, enabled: u32) -> i32 {
+            // SAFETY: HostApi slots are null or point to 'static tables.
+            let Some(table) = (unsafe { HOST_API.sync.as_ref() }) else { return 0 };
+            // SAFETY: every pointer is to a local or to a span buffer sized for the call.
+            unsafe { (table.predict)(entity, enabled) }
+        }
+
+        #[unsafe(export_name = "w2c_ember0x2Dhost_syncPushInput")]
+        extern "C" fn host_ember_web_sync_push_input(_: *mut ::core::ffi::c_void, p_entity: f64, p_input: u32, p_input_count: i32) -> f64 {
+            let mem = memory();
+            // SAFETY: HostApi slots are null or point to 'static tables.
+            let Some(table) = (unsafe { HOST_API.sync.as_ref() }) else { return 0.0 };
+            let Some(p_input) = mem.bytes(p_input, p_input_count) else { return 0.0 };
+            // SAFETY: every pointer is to a local or a buffer sized for the call.
+            let r = unsafe { (table.push_input)(p_entity as u32, span_ptr(&p_input), p_input.len() as u32) };
+            f64::from(r)
+        }
+
+        #[unsafe(export_name = "w2c_ember0x2Dhost_syncInputs")]
+        extern "C" fn host_ember_web_sync_inputs(_: *mut ::core::ffi::c_void, p_entity: f64, p_records: u32, p_records_count: i32) -> f64 {
+            let mem = memory();
+            // SAFETY: HostApi slots are null or point to 'static tables.
+            let Some(table) = (unsafe { HOST_API.sync.as_ref() }) else { return 0.0 };
+            let Some(mut p_records_buf) = mem.out_span(p_records, p_records_count, 1, unsafe { ::core::mem::zeroed::<u8>() }) else { return 0.0 };
+            // SAFETY: every pointer is to a local or a buffer sized for the call.
+            let r = unsafe { (table.inputs)(p_entity as u32, p_records_buf.as_mut_ptr(), p_records_buf.len() as u32) };
+            let r = r.min(p_records_buf.len() as u32);
+            mem.set_bytes(p_records, &p_records_buf[..r as usize]);
+            f64::from(r)
+        }
+
+        #[unsafe(export_name = "w2c_ember0x2Dhost_syncPublishState")]
+        extern "C" fn host_ember_web_sync_publish_state(_: *mut ::core::ffi::c_void, p_entity: f64, p_processed: f64, p_state: u32, p_state_count: i32) -> i32 {
+            let mem = memory();
+            // SAFETY: HostApi slots are null or point to 'static tables.
+            let Some(table) = (unsafe { HOST_API.sync.as_ref() }) else { return 0 };
+            let Some(p_state) = mem.bytes(p_state, p_state_count) else { return 0 };
+            // SAFETY: every pointer is to a local or a buffer sized for the call.
+            let r = unsafe { (table.publish_state)(p_entity as u32, p_processed as u32, span_ptr(&p_state), p_state.len() as u32) };
+            r
+        }
+
+        #[unsafe(export_name = "w2c_ember0x2Dhost_syncTakeCorrection")]
+        extern "C" fn host_ember_web_sync_take_correction(_: *mut ::core::ffi::c_void, p_entity: f64, p_record: u32, p_record_count: i32) -> f64 {
+            let mem = memory();
+            // SAFETY: HostApi slots are null or point to 'static tables.
+            let Some(table) = (unsafe { HOST_API.sync.as_ref() }) else { return 0.0 };
+            let Some(mut p_record_buf) = mem.out_span(p_record, p_record_count, 1, unsafe { ::core::mem::zeroed::<u8>() }) else { return 0.0 };
+            // SAFETY: every pointer is to a local or a buffer sized for the call.
+            let r = unsafe { (table.take_correction)(p_entity as u32, p_record_buf.as_mut_ptr(), p_record_buf.len() as u32) };
+            let r = r.min(p_record_buf.len() as u32);
+            mem.set_bytes(p_record, &p_record_buf[..r as usize]);
+            f64::from(r)
+        }
+
+        #[unsafe(export_name = "w2c_ember_ember_web_sync_input_burst")]
+        extern "C" fn ember_web_sync_input_burst(_: *mut ::core::ffi::c_void, entity: u32, burst: u32) -> i32 {
+            // SAFETY: HostApi slots are null or point to 'static tables.
+            let Some(table) = (unsafe { HOST_API.sync.as_ref() }) else { return 0 };
+            // SAFETY: every pointer is to a local or to a span buffer sized for the call.
+            unsafe { (table.input_burst)(entity, burst) }
+        }
+
         #[unsafe(export_name = "w2c_ember0x2Dhost_inputMapCreate")]
         extern "C" fn host_ember_web_input_map_create(_: *mut ::core::ffi::c_void, p_name: u32, p_name_len: i32) -> f64 {
             let mem = memory();
@@ -15567,6 +15976,21 @@ macro_rules! imports {
             unsafe { (table.submit_motion)(Entity(entity), &pose, &velocity, &angular_velocity) }
         }
 
+        #[unsafe(export_name = "w2c_ember_ember_web_world_view_bound_sink")]
+        extern "C" fn ember_web_world_view_bound_sink(_: *mut ::core::ffi::c_void, entity: f64, peer: u32, tick: f64) -> i32 {
+            // SAFETY: HostApi slots are null or point to 'static tables.
+            let Some(table) = (unsafe { HOST_API.world.as_ref() }) else { return 0 };
+            let Some(entity) = handle_from_js(entity) else { return 0 };
+            // SAFETY: all-zero is a valid `WorldView` (POD).
+            let mut view: WorldView = unsafe { ::core::mem::zeroed() };
+            // SAFETY: every pointer is to a local or to a span buffer sized for the call.
+            let r = unsafe { (table.view_bound)(Entity(entity), peer, tick, &mut view) };
+            if r != 0 {
+                out_sink_3([view.tick, f64::from(view.clamped), f64::from(view._reserved)]);
+            }
+            r
+        }
+
         #[unsafe(export_name = "w2c_ember0x2Dhost_componentsRegisterType")]
         extern "C" fn host_ember_web_components_register_type(_: *mut ::core::ffi::c_void, p_type_id: f64, p_name: u32, p_name_len: i32, p_order: i32, p_mask: f64) -> i32 {
             let mem = memory();
@@ -16721,6 +17145,202 @@ macro_rules! imports {
             r
         }
 
+        #[unsafe(export_name = "w2c_ember_ember_web_cloth_grab_begin")]
+        extern "C" fn ember_web_cloth_grab_begin(_: *mut ::core::ffi::c_void, garment: f64, origin_x: f32, origin_y: f32, origin_z: f32, direction_x: f32, direction_y: f32, direction_z: f32, strength: f32) -> f32 {
+            // SAFETY: HostApi slots are null or point to 'static tables.
+            let Some(table) = (unsafe { HOST_API.cloth.as_ref() }) else { return 0.0 };
+            let Some(garment) = handle_from_js(garment) else { return 0.0 };
+            let origin = Vec3 { x: origin_x, y: origin_y, z: origin_z };
+            let direction = Vec3 { x: direction_x, y: direction_y, z: direction_z };
+            // SAFETY: every pointer is to a local or to a span buffer sized for the call.
+            unsafe { (table.grab_begin)(Garment(garment), &origin, &direction, strength) }
+        }
+
+        #[unsafe(export_name = "w2c_ember_ember_web_cloth_grab_move")]
+        extern "C" fn ember_web_cloth_grab_move(_: *mut ::core::ffi::c_void, garment: f64, target_x: f32, target_y: f32, target_z: f32) -> i32 {
+            // SAFETY: HostApi slots are null or point to 'static tables.
+            let Some(table) = (unsafe { HOST_API.cloth.as_ref() }) else { return 0 };
+            let Some(garment) = handle_from_js(garment) else { return 0 };
+            let target = Vec3 { x: target_x, y: target_y, z: target_z };
+            // SAFETY: every pointer is to a local or to a span buffer sized for the call.
+            unsafe { (table.grab_move)(Garment(garment), &target) }
+        }
+
+        #[unsafe(export_name = "w2c_ember_ember_web_cloth_grab_end")]
+        extern "C" fn ember_web_cloth_grab_end(_: *mut ::core::ffi::c_void, garment: f64) -> i32 {
+            // SAFETY: HostApi slots are null or point to 'static tables.
+            let Some(table) = (unsafe { HOST_API.cloth.as_ref() }) else { return 0 };
+            let Some(garment) = handle_from_js(garment) else { return 0 };
+            // SAFETY: every pointer is to a local or to a span buffer sized for the call.
+            unsafe { (table.grab_end)(Garment(garment)) }
+        }
+
+        #[unsafe(export_name = "w2c_ember0x2Dhost_clothLaceSet")]
+        extern "C" fn host_ember_web_cloth_lace_set(_: *mut ::core::ffi::c_void, p_garment: f64, p_eyelets: u32, p_eyelets_count: i32, p_spacing: f64) -> i32 {
+            let mem = memory();
+            // SAFETY: HostApi slots are null or point to 'static tables.
+            let Some(table) = (unsafe { HOST_API.cloth.as_ref() }) else { return 0 };
+            let Some(p_garment) = handle_from_js(p_garment) else { return 0 };
+            let Some(p_eyelets) = mem.span(p_eyelets, p_eyelets_count, 4, |at| mem.get::<u32>(at)) else { return 0 };
+            // SAFETY: every pointer is to a local or a buffer sized for the call.
+            let r = unsafe { (table.lace_set)(Garment(p_garment), span_ptr(&p_eyelets), p_eyelets.len() as u32, p_spacing as f32) };
+            r
+        }
+
+        #[unsafe(export_name = "w2c_ember_ember_web_cloth_lace_pull")]
+        extern "C" fn ember_web_cloth_lace_pull(_: *mut ::core::ffi::c_void, garment: f64, metres: f32) -> i32 {
+            // SAFETY: HostApi slots are null or point to 'static tables.
+            let Some(table) = (unsafe { HOST_API.cloth.as_ref() }) else { return 0 };
+            let Some(garment) = handle_from_js(garment) else { return 0 };
+            // SAFETY: every pointer is to a local or to a span buffer sized for the call.
+            unsafe { (table.lace_pull)(Garment(garment), metres) }
+        }
+
+        #[unsafe(export_name = "w2c_ember_ember_web_cloth_cord_set")]
+        extern "C" fn ember_web_cloth_cord_set(_: *mut ::core::ffi::c_void, garment: f64, tip_x: f32, tip_y: f32, tip_z: f32, radius: f32) -> i32 {
+            // SAFETY: HostApi slots are null or point to 'static tables.
+            let Some(table) = (unsafe { HOST_API.cloth.as_ref() }) else { return 0 };
+            let Some(garment) = handle_from_js(garment) else { return 0 };
+            let tip = Vec3 { x: tip_x, y: tip_y, z: tip_z };
+            // SAFETY: every pointer is to a local or to a span buffer sized for the call.
+            unsafe { (table.cord_set)(Garment(garment), &tip, radius) }
+        }
+
+        #[unsafe(export_name = "w2c_ember_ember_web_cloth_cord_hold")]
+        extern "C" fn ember_web_cloth_cord_hold(_: *mut ::core::ffi::c_void, garment: f64, target_x: f32, target_y: f32, target_z: f32, held: u32) -> i32 {
+            // SAFETY: HostApi slots are null or point to 'static tables.
+            let Some(table) = (unsafe { HOST_API.cloth.as_ref() }) else { return 0 };
+            let Some(garment) = handle_from_js(garment) else { return 0 };
+            let target = Vec3 { x: target_x, y: target_y, z: target_z };
+            // SAFETY: every pointer is to a local or to a span buffer sized for the call.
+            unsafe { (table.cord_hold)(Garment(garment), &target, held) }
+        }
+
+        #[unsafe(export_name = "w2c_ember0x2Dhost_clothCordGet")]
+        extern "C" fn host_ember_web_cloth_cord_get(_: *mut ::core::ffi::c_void, p_garment: f64, p_xyz: u32, p_xyz_count: i32) -> f64 {
+            let mem = memory();
+            // SAFETY: HostApi slots are null or point to 'static tables.
+            let Some(table) = (unsafe { HOST_API.cloth.as_ref() }) else { return 0.0 };
+            let Some(p_garment) = handle_from_js(p_garment) else { return 0.0 };
+            let Some(mut p_xyz_buf) = mem.out_span(p_xyz, p_xyz_count, 4, unsafe { ::core::mem::zeroed::<f32>() }) else { return 0.0 };
+            // SAFETY: every pointer is to a local or a buffer sized for the call.
+            let r = unsafe { (table.cord_get)(Garment(p_garment), p_xyz_buf.as_mut_ptr(), p_xyz_buf.len() as u32) };
+            let r = r.min(p_xyz_buf.len() as u32);
+            for (i, v) in p_xyz_buf[..r as usize].iter().enumerate() {
+                let at = p_xyz + i as u32 * 4;
+                mem.set(at, *v);
+            }
+            f64::from(r)
+        }
+
+        #[unsafe(export_name = "w2c_ember_ember_web_cloth_smoothing_set")]
+        extern "C" fn ember_web_cloth_smoothing_set(_: *mut ::core::ffi::c_void, garment: f64, amount: f32) -> i32 {
+            // SAFETY: HostApi slots are null or point to 'static tables.
+            let Some(table) = (unsafe { HOST_API.cloth.as_ref() }) else { return 0 };
+            let Some(garment) = handle_from_js(garment) else { return 0 };
+            // SAFETY: every pointer is to a local or to a span buffer sized for the call.
+            unsafe { (table.smoothing_set)(Garment(garment), amount) }
+        }
+
+        #[unsafe(export_name = "w2c_ember_ember_web_cloth_tearing_set")]
+        extern "C" fn ember_web_cloth_tearing_set(_: *mut ::core::ffi::c_void, garment: f64, extension: f32) -> i32 {
+            // SAFETY: HostApi slots are null or point to 'static tables.
+            let Some(table) = (unsafe { HOST_API.cloth.as_ref() }) else { return 0 };
+            let Some(garment) = handle_from_js(garment) else { return 0 };
+            // SAFETY: every pointer is to a local or to a span buffer sized for the call.
+            unsafe { (table.tearing_set)(Garment(garment), extension) }
+        }
+
+        #[unsafe(export_name = "w2c_ember_ember_web_cloth_tear_count")]
+        extern "C" fn ember_web_cloth_tear_count(_: *mut ::core::ffi::c_void, garment: f64) -> u32 {
+            // SAFETY: HostApi slots are null or point to 'static tables.
+            let Some(table) = (unsafe { HOST_API.cloth.as_ref() }) else { return 0 };
+            let Some(garment) = handle_from_js(garment) else { return 0 };
+            // SAFETY: every pointer is to a local or to a span buffer sized for the call.
+            unsafe { (table.tear_count)(Garment(garment)) }
+        }
+
+        #[unsafe(export_name = "w2c_ember_ember_web_cloth_crowd_set")]
+        extern "C" fn ember_web_cloth_crowd_set(_: *mut ::core::ffi::c_void, garment: f64, enabled: u32) -> i32 {
+            // SAFETY: HostApi slots are null or point to 'static tables.
+            let Some(table) = (unsafe { HOST_API.cloth.as_ref() }) else { return 0 };
+            let Some(garment) = handle_from_js(garment) else { return 0 };
+            // SAFETY: every pointer is to a local or to a span buffer sized for the call.
+            unsafe { (table.crowd_set)(Garment(garment), enabled) }
+        }
+
+        #[unsafe(export_name = "w2c_ember_ember_web_cloth_crowd_budget_set")]
+        extern "C" fn ember_web_cloth_crowd_budget_set(_: *mut ::core::ffi::c_void, full: u32, live: u32) -> i32 {
+            // SAFETY: HostApi slots are null or point to 'static tables.
+            let Some(table) = (unsafe { HOST_API.cloth.as_ref() }) else { return 0 };
+            // SAFETY: every pointer is to a local or to a span buffer sized for the call.
+            unsafe { (table.crowd_budget_set)(full, live) }
+        }
+
+        #[unsafe(export_name = "w2c_ember_ember_web_cloth_stream_set")]
+        extern "C" fn ember_web_cloth_stream_set(_: *mut ::core::ffi::c_void, garment: f64, enter: f32, exit: f32) -> i32 {
+            // SAFETY: HostApi slots are null or point to 'static tables.
+            let Some(table) = (unsafe { HOST_API.cloth.as_ref() }) else { return 0 };
+            let Some(garment) = handle_from_js(garment) else { return 0 };
+            // SAFETY: every pointer is to a local or to a span buffer sized for the call.
+            unsafe { (table.stream_set)(Garment(garment), enter, exit) }
+        }
+
+        #[unsafe(export_name = "w2c_ember0x2Dhost_clothActiveGet")]
+        extern "C" fn host_ember_web_cloth_active_get(_: *mut ::core::ffi::c_void, p_garments: u32, p_garments_count: i32) -> f64 {
+            let mem = memory();
+            // SAFETY: HostApi slots are null or point to 'static tables.
+            let Some(table) = (unsafe { HOST_API.cloth.as_ref() }) else { return 0.0 };
+            let Some(mut p_garments_buf) = mem.out_span(p_garments, p_garments_count, 8, unsafe { ::core::mem::zeroed::<Garment>() }) else { return 0.0 };
+            // SAFETY: every pointer is to a local or a buffer sized for the call.
+            let r = unsafe { (table.active_get)(p_garments_buf.as_mut_ptr(), p_garments_buf.len() as u32) };
+            let r = r.min(p_garments_buf.len() as u32);
+            for (i, v) in p_garments_buf[..r as usize].iter().enumerate() {
+                let at = p_garments + i as u32 * 8;
+                mem.set(at, v.0);
+            }
+            f64::from(r)
+        }
+
+        #[unsafe(export_name = "w2c_ember0x2Dhost_clothCordNodesSet")]
+        extern "C" fn host_ember_web_cloth_cord_nodes_set(_: *mut ::core::ffi::c_void, p_garment: f64, p_segments: u32, p_segments_count: i32, p_tip: f64, p_radius: f64, p_overlap: f64) -> i32 {
+            let mem = memory();
+            // SAFETY: HostApi slots are null or point to 'static tables.
+            let Some(table) = (unsafe { HOST_API.cloth.as_ref() }) else { return 0 };
+            let Some(p_garment) = handle_from_js(p_garment) else { return 0 };
+            let Some(p_segments) = mem.span(p_segments, p_segments_count, 8, |at| Node(mem.get::<u64>(at))) else { return 0 };
+            let Some(p_tip) = nullable_handle_from_js(p_tip) else { return 0 };
+            // SAFETY: every pointer is to a local or a buffer sized for the call.
+            let r = unsafe { (table.cord_nodes_set)(Garment(p_garment), span_ptr(&p_segments), p_segments.len() as u32, Node(p_tip), p_radius as f32, p_overlap as f32) };
+            r
+        }
+
+        #[unsafe(export_name = "w2c_ember_ember_web_cloth_crowd_pipeline_set")]
+        extern "C" fn ember_web_cloth_crowd_pipeline_set(_: *mut ::core::ffi::c_void, enabled: u32) -> i32 {
+            // SAFETY: HostApi slots are null or point to 'static tables.
+            let Some(table) = (unsafe { HOST_API.cloth.as_ref() }) else { return 0 };
+            // SAFETY: every pointer is to a local or to a span buffer sized for the call.
+            unsafe { (table.crowd_pipeline_set)(enabled) }
+        }
+
+        #[unsafe(export_name = "w2c_ember_ember_web_cloth_crowd_step_begin")]
+        extern "C" fn ember_web_cloth_crowd_step_begin(_: *mut ::core::ffi::c_void, dt: f32) -> i32 {
+            // SAFETY: HostApi slots are null or point to 'static tables.
+            let Some(table) = (unsafe { HOST_API.cloth.as_ref() }) else { return 0 };
+            // SAFETY: every pointer is to a local or to a span buffer sized for the call.
+            unsafe { (table.crowd_step_begin)(dt) }
+        }
+
+        #[unsafe(export_name = "w2c_ember_ember_web_cloth_layer_set")]
+        extern "C" fn ember_web_cloth_layer_set(_: *mut ::core::ffi::c_void, garment: f64, support: f64, clearance: f32) -> i32 {
+            // SAFETY: HostApi slots are null or point to 'static tables.
+            let Some(table) = (unsafe { HOST_API.cloth.as_ref() }) else { return 0 };
+            let Some(garment) = handle_from_js(garment) else { return 0 };
+            let Some(support) = nullable_handle_from_js(support) else { return 0 };
+            // SAFETY: every pointer is to a local or to a span buffer sized for the call.
+            unsafe { (table.layer_set)(Garment(garment), Garment(support), clearance) }
+        }
+
         #[unsafe(export_name = "w2c_ember_ember_web_partition_configure")]
         extern "C" fn ember_web_partition_configure(_: *mut ::core::ffi::c_void, settings_enabled: u32, settings_chunk_size: f32, settings_active_radius: u32, settings_preload_radius: u32, settings_parallel: u32, settings_workers: u32, settings_warm_interval: u32) -> i32 {
             // SAFETY: HostApi slots are null or point to 'static tables.
@@ -16812,6 +17432,566 @@ macro_rules! imports {
             if r != 0 {
                 out_sink_4([f64::from(change.cell.x), f64::from(change.cell.z), f64::from(change.from), f64::from(change.to)]);
             }
+            r
+        }
+
+        #[unsafe(export_name = "w2c_ember_ember_web_terrain_desc_default_sink")]
+        extern "C" fn ember_web_terrain_desc_default_sink(_: *mut ::core::ffi::c_void) {
+            // SAFETY: HostApi slots are null or point to 'static tables.
+            let Some(table) = (unsafe { HOST_API.terrain.as_ref() }) else { return };
+            // SAFETY: all-zero is a valid `TerrainDesc` (POD).
+            let mut desc: TerrainDesc = unsafe { ::core::mem::zeroed() };
+            // SAFETY: every pointer is to a local or to a span buffer sized for the call.
+            unsafe { (table.desc_default)(&mut desc) };
+            out_sink_7([f64::from(desc.columns), f64::from(desc.rows), f64::from(desc.spacing), f64::from(desc.tile_quads), f64::from(desc.chunk_quads), f64::from(desc.lod_distance), f64::from(desc.skirt)]);
+        }
+
+        #[unsafe(export_name = "w2c_ember_ember_web_terrain_layer_default_sink")]
+        extern "C" fn ember_web_terrain_layer_default_sink(_: *mut ::core::ffi::c_void) {
+            // SAFETY: HostApi slots are null or point to 'static tables.
+            let Some(table) = (unsafe { HOST_API.terrain.as_ref() }) else { return };
+            // SAFETY: all-zero is a valid `TerrainLayer` (POD).
+            let mut layer: TerrainLayer = unsafe { ::core::mem::zeroed() };
+            // SAFETY: every pointer is to a local or to a span buffer sized for the call.
+            unsafe { (table.layer_default)(&mut layer) };
+            out_sink_4([f64::from(layer.tiling), f64::from(layer.height_blend), f64::from(layer.normal_strength), f64::from(layer.roughness)]);
+        }
+
+        #[unsafe(export_name = "w2c_ember0x2Dhost_terrainCreate")]
+        extern "C" fn host_ember_web_terrain_create(_: *mut ::core::ffi::c_void, p_parent: f64, p_heights: u32, p_heights_count: i32) -> f64 {
+            let mem = memory();
+            // SAFETY: HostApi slots are null or point to 'static tables.
+            let Some(table) = (unsafe { HOST_API.terrain.as_ref() }) else { return 0.0 };
+            let Some(scratch) = scratch(mem) else { return 0.0 };
+            let Some(p_parent) = nullable_handle_from_js(p_parent) else { return 0.0 };
+            let p_desc_columns = scratch.get(0) as u32;
+            let p_desc_rows = scratch.get(1) as u32;
+            let p_desc_spacing = scratch.get(2) as f32;
+            let p_desc_tile_quads = scratch.get(3) as u32;
+            let p_desc_chunk_quads = scratch.get(4) as u32;
+            let p_desc_lod_distance = scratch.get(5) as f32;
+            let p_desc_skirt = scratch.get(6) as f32;
+            let p_desc = TerrainDesc { columns: p_desc_columns, rows: p_desc_rows, spacing: p_desc_spacing, tile_quads: p_desc_tile_quads, chunk_quads: p_desc_chunk_quads, lod_distance: p_desc_lod_distance, skirt: p_desc_skirt };
+            let Some(p_heights) = mem.span(p_heights, p_heights_count, 4, |at| mem.get::<f32>(at)) else { return 0.0 };
+            // SAFETY: every pointer is to a local or a buffer sized for the call.
+            let r = unsafe { (table.create)(Node(p_parent), &p_desc, span_ptr(&p_heights), p_heights.len() as u32) };
+            handle_to_js("host_ember_web_terrain_create", r.0)
+        }
+
+        #[unsafe(export_name = "w2c_ember_ember_web_terrain_node")]
+        extern "C" fn ember_web_terrain_node(_: *mut ::core::ffi::c_void, terrain: f64) -> f64 {
+            // SAFETY: HostApi slots are null or point to 'static tables.
+            let Some(table) = (unsafe { HOST_API.terrain.as_ref() }) else { return 0.0 };
+            let Some(terrain) = handle_from_js(terrain) else { return 0.0 };
+            // SAFETY: every pointer is to a local or to a span buffer sized for the call.
+            let r = unsafe { (table.node)(Terrain(terrain)) };
+            handle_to_js("ember_web_terrain_node", r.0)
+        }
+
+        #[unsafe(export_name = "w2c_ember0x2Dhost_terrainSplatSet")]
+        extern "C" fn host_ember_web_terrain_splat_set(_: *mut ::core::ffi::c_void, p_terrain: f64, p_weights: u32, p_weights_count: i32) -> i32 {
+            let mem = memory();
+            // SAFETY: HostApi slots are null or point to 'static tables.
+            let Some(table) = (unsafe { HOST_API.terrain.as_ref() }) else { return 0 };
+            let Some(p_terrain) = handle_from_js(p_terrain) else { return 0 };
+            let Some(p_weights) = mem.bytes(p_weights, p_weights_count) else { return 0 };
+            // SAFETY: every pointer is to a local or a buffer sized for the call.
+            let r = unsafe { (table.splat_set)(Terrain(p_terrain), span_ptr(&p_weights), p_weights.len() as u32) };
+            r
+        }
+
+        #[unsafe(export_name = "w2c_ember_ember_web_terrain_layer_set")]
+        extern "C" fn ember_web_terrain_layer_set(_: *mut ::core::ffi::c_void, terrain: f64, layer: u32, params_tiling: f32, params_height_blend: f32, params_normal_strength: f32, params_roughness: f32) -> i32 {
+            // SAFETY: HostApi slots are null or point to 'static tables.
+            let Some(table) = (unsafe { HOST_API.terrain.as_ref() }) else { return 0 };
+            let Some(terrain) = handle_from_js(terrain) else { return 0 };
+            let params = TerrainLayer { tiling: params_tiling, height_blend: params_height_blend, normal_strength: params_normal_strength, roughness: params_roughness };
+            // SAFETY: every pointer is to a local or to a span buffer sized for the call.
+            unsafe { (table.layer_set)(Terrain(terrain), layer, &params) }
+        }
+
+        #[unsafe(export_name = "w2c_ember_ember_web_terrain_layer_textures_set")]
+        extern "C" fn ember_web_terrain_layer_textures_set(_: *mut ::core::ffi::c_void, terrain: f64, albedo: f64, normals: f64) -> i32 {
+            // SAFETY: HostApi slots are null or point to 'static tables.
+            let Some(table) = (unsafe { HOST_API.terrain.as_ref() }) else { return 0 };
+            let Some(terrain) = handle_from_js(terrain) else { return 0 };
+            let Some(albedo) = handle_from_js(albedo) else { return 0 };
+            let Some(normals) = handle_from_js(normals) else { return 0 };
+            // SAFETY: every pointer is to a local or to a span buffer sized for the call.
+            unsafe { (table.layer_textures_set)(Terrain(terrain), Texture(albedo), Texture(normals)) }
+        }
+
+        #[unsafe(export_name = "w2c_ember_ember_web_terrain_blend_depth_set")]
+        extern "C" fn ember_web_terrain_blend_depth_set(_: *mut ::core::ffi::c_void, terrain: f64, depth: f32) -> i32 {
+            // SAFETY: HostApi slots are null or point to 'static tables.
+            let Some(table) = (unsafe { HOST_API.terrain.as_ref() }) else { return 0 };
+            let Some(terrain) = handle_from_js(terrain) else { return 0 };
+            // SAFETY: every pointer is to a local or to a span buffer sized for the call.
+            unsafe { (table.blend_depth_set)(Terrain(terrain), depth) }
+        }
+
+        #[unsafe(export_name = "w2c_ember_ember_web_terrain_height_at_sink")]
+        extern "C" fn ember_web_terrain_height_at_sink(_: *mut ::core::ffi::c_void, terrain: f64, x: f32, z: f32) -> i32 {
+            // SAFETY: HostApi slots are null or point to 'static tables.
+            let Some(table) = (unsafe { HOST_API.terrain.as_ref() }) else { return 0 };
+            let Some(terrain) = handle_from_js(terrain) else { return 0 };
+            // SAFETY: all-zero is a valid `f32` (POD).
+            let mut height: f32 = unsafe { ::core::mem::zeroed() };
+            // SAFETY: every pointer is to a local or to a span buffer sized for the call.
+            let r = unsafe { (table.height_at)(Terrain(terrain), x, z, &mut height) };
+            if r != 0 {
+                out_sink_1([f64::from(height)]);
+            }
+            r
+        }
+
+        #[unsafe(export_name = "w2c_ember_ember_web_terrain_chunk_count")]
+        extern "C" fn ember_web_terrain_chunk_count(_: *mut ::core::ffi::c_void, terrain: f64) -> u32 {
+            // SAFETY: HostApi slots are null or point to 'static tables.
+            let Some(table) = (unsafe { HOST_API.terrain.as_ref() }) else { return 0 };
+            let Some(terrain) = handle_from_js(terrain) else { return 0 };
+            // SAFETY: every pointer is to a local or to a span buffer sized for the call.
+            unsafe { (table.chunk_count)(Terrain(terrain)) }
+        }
+
+        #[unsafe(export_name = "w2c_ember_ember_web_terrain_count")]
+        extern "C" fn ember_web_terrain_count(_: *mut ::core::ffi::c_void) -> u32 {
+            // SAFETY: HostApi slots are null or point to 'static tables.
+            let Some(table) = (unsafe { HOST_API.terrain.as_ref() }) else { return 0 };
+            // SAFETY: every pointer is to a local or to a span buffer sized for the call.
+            unsafe { (table.count)() }
+        }
+
+        #[unsafe(export_name = "w2c_ember_ember_web_terrain_destroy")]
+        extern "C" fn ember_web_terrain_destroy(_: *mut ::core::ffi::c_void, terrain: f64) -> i32 {
+            // SAFETY: HostApi slots are null or point to 'static tables.
+            let Some(table) = (unsafe { HOST_API.terrain.as_ref() }) else { return 0 };
+            let Some(terrain) = handle_from_js(terrain) else { return 0 };
+            // SAFETY: every pointer is to a local or to a span buffer sized for the call.
+            unsafe { (table.destroy)(Terrain(terrain)) }
+        }
+
+        #[unsafe(export_name = "w2c_ember_ember_web_sky_desc_default_sink")]
+        extern "C" fn ember_web_sky_desc_default_sink(_: *mut ::core::ffi::c_void) {
+            // SAFETY: HostApi slots are null or point to 'static tables.
+            let Some(table) = (unsafe { HOST_API.sky.as_ref() }) else { return };
+            // SAFETY: all-zero is a valid `SkyDesc` (POD).
+            let mut desc: SkyDesc = unsafe { ::core::mem::zeroed() };
+            // SAFETY: every pointer is to a local or to a span buffer sized for the call.
+            unsafe { (table.desc_default)(&mut desc) };
+            out_sink_26([f64::from(desc.latitude), f64::from(desc.day_of_year), f64::from(desc.sun_intensity), f64::from(desc.moon_intensity), f64::from(desc.night.x), f64::from(desc.night.y), f64::from(desc.night.z), f64::from(desc.stars), f64::from(desc.ground_albedo.x), f64::from(desc.ground_albedo.y), f64::from(desc.ground_albedo.z), f64::from(desc.atmosphere.planet_radius), f64::from(desc.atmosphere.thickness), f64::from(desc.atmosphere.rayleigh.x), f64::from(desc.atmosphere.rayleigh.y), f64::from(desc.atmosphere.rayleigh.z), f64::from(desc.atmosphere.rayleigh_height), f64::from(desc.atmosphere.mie), f64::from(desc.atmosphere.mie_absorption), f64::from(desc.atmosphere.mie_height), f64::from(desc.atmosphere.mie_anisotropy), f64::from(desc.atmosphere.ozone.x), f64::from(desc.atmosphere.ozone.y), f64::from(desc.atmosphere.ozone.z), f64::from(desc.atmosphere.ozone_center), f64::from(desc.atmosphere.ozone_width)]);
+        }
+
+        #[unsafe(export_name = "w2c_ember_ember_web_sky_desc_set")]
+        extern "C" fn ember_web_sky_desc_set(_: *mut ::core::ffi::c_void, desc_latitude: f32, desc_day_of_year: f32, desc_sun_intensity: f32, desc_moon_intensity: f32, desc_night_x: f32, desc_night_y: f32, desc_night_z: f32, desc_stars: f32, desc_ground_albedo_x: f32, desc_ground_albedo_y: f32, desc_ground_albedo_z: f32, desc_atmosphere_planet_radius: f32, desc_atmosphere_thickness: f32, desc_atmosphere_rayleigh_x: f32, desc_atmosphere_rayleigh_y: f32, desc_atmosphere_rayleigh_z: f32, desc_atmosphere_rayleigh_height: f32, desc_atmosphere_mie: f32, desc_atmosphere_mie_absorption: f32, desc_atmosphere_mie_height: f32, desc_atmosphere_mie_anisotropy: f32, desc_atmosphere_ozone_x: f32, desc_atmosphere_ozone_y: f32, desc_atmosphere_ozone_z: f32, desc_atmosphere_ozone_center: f32, desc_atmosphere_ozone_width: f32) -> i32 {
+            // SAFETY: HostApi slots are null or point to 'static tables.
+            let Some(table) = (unsafe { HOST_API.sky.as_ref() }) else { return 0 };
+            let desc = SkyDesc { latitude: desc_latitude, day_of_year: desc_day_of_year, sun_intensity: desc_sun_intensity, moon_intensity: desc_moon_intensity, night: Vec3 { x: desc_night_x, y: desc_night_y, z: desc_night_z }, stars: desc_stars, ground_albedo: Vec3 { x: desc_ground_albedo_x, y: desc_ground_albedo_y, z: desc_ground_albedo_z }, atmosphere: SkyAtmosphere { planet_radius: desc_atmosphere_planet_radius, thickness: desc_atmosphere_thickness, rayleigh: Vec3 { x: desc_atmosphere_rayleigh_x, y: desc_atmosphere_rayleigh_y, z: desc_atmosphere_rayleigh_z }, rayleigh_height: desc_atmosphere_rayleigh_height, mie: desc_atmosphere_mie, mie_absorption: desc_atmosphere_mie_absorption, mie_height: desc_atmosphere_mie_height, mie_anisotropy: desc_atmosphere_mie_anisotropy, ozone: Vec3 { x: desc_atmosphere_ozone_x, y: desc_atmosphere_ozone_y, z: desc_atmosphere_ozone_z }, ozone_center: desc_atmosphere_ozone_center, ozone_width: desc_atmosphere_ozone_width } };
+            // SAFETY: every pointer is to a local or to a span buffer sized for the call.
+            unsafe { (table.desc_set)(&desc) }
+        }
+
+        #[unsafe(export_name = "w2c_ember_ember_web_sky_desc_get_sink")]
+        extern "C" fn ember_web_sky_desc_get_sink(_: *mut ::core::ffi::c_void) -> i32 {
+            // SAFETY: HostApi slots are null or point to 'static tables.
+            let Some(table) = (unsafe { HOST_API.sky.as_ref() }) else { return 0 };
+            // SAFETY: all-zero is a valid `SkyDesc` (POD).
+            let mut desc: SkyDesc = unsafe { ::core::mem::zeroed() };
+            // SAFETY: every pointer is to a local or to a span buffer sized for the call.
+            let r = unsafe { (table.desc_get)(&mut desc) };
+            if r != 0 {
+                out_sink_26([f64::from(desc.latitude), f64::from(desc.day_of_year), f64::from(desc.sun_intensity), f64::from(desc.moon_intensity), f64::from(desc.night.x), f64::from(desc.night.y), f64::from(desc.night.z), f64::from(desc.stars), f64::from(desc.ground_albedo.x), f64::from(desc.ground_albedo.y), f64::from(desc.ground_albedo.z), f64::from(desc.atmosphere.planet_radius), f64::from(desc.atmosphere.thickness), f64::from(desc.atmosphere.rayleigh.x), f64::from(desc.atmosphere.rayleigh.y), f64::from(desc.atmosphere.rayleigh.z), f64::from(desc.atmosphere.rayleigh_height), f64::from(desc.atmosphere.mie), f64::from(desc.atmosphere.mie_absorption), f64::from(desc.atmosphere.mie_height), f64::from(desc.atmosphere.mie_anisotropy), f64::from(desc.atmosphere.ozone.x), f64::from(desc.atmosphere.ozone.y), f64::from(desc.atmosphere.ozone.z), f64::from(desc.atmosphere.ozone_center), f64::from(desc.atmosphere.ozone_width)]);
+            }
+            r
+        }
+
+        #[unsafe(export_name = "w2c_ember_ember_web_sky_clear")]
+        extern "C" fn ember_web_sky_clear(_: *mut ::core::ffi::c_void) {
+            // SAFETY: HostApi slots are null or point to 'static tables.
+            let Some(table) = (unsafe { HOST_API.sky.as_ref() }) else { return };
+            // SAFETY: every pointer is to a local or to a span buffer sized for the call.
+            unsafe { (table.clear)() };
+        }
+
+        #[unsafe(export_name = "w2c_ember_ember_web_sky_time_set")]
+        extern "C" fn ember_web_sky_time_set(_: *mut ::core::ffi::c_void, hours: f32) -> i32 {
+            // SAFETY: HostApi slots are null or point to 'static tables.
+            let Some(table) = (unsafe { HOST_API.sky.as_ref() }) else { return 0 };
+            // SAFETY: every pointer is to a local or to a span buffer sized for the call.
+            unsafe { (table.time_set)(hours) }
+        }
+
+        #[unsafe(export_name = "w2c_ember_ember_web_sky_time_get")]
+        extern "C" fn ember_web_sky_time_get(_: *mut ::core::ffi::c_void) -> f32 {
+            // SAFETY: HostApi slots are null or point to 'static tables.
+            let Some(table) = (unsafe { HOST_API.sky.as_ref() }) else { return 0.0 };
+            // SAFETY: every pointer is to a local or to a span buffer sized for the call.
+            unsafe { (table.time_get)() }
+        }
+
+        #[unsafe(export_name = "w2c_ember_ember_web_sky_state_sink")]
+        extern "C" fn ember_web_sky_state_sink(_: *mut ::core::ffi::c_void) -> i32 {
+            // SAFETY: HostApi slots are null or point to 'static tables.
+            let Some(table) = (unsafe { HOST_API.sky.as_ref() }) else { return 0 };
+            // SAFETY: all-zero is a valid `SkyState` (POD).
+            let mut state: SkyState = unsafe { ::core::mem::zeroed() };
+            // SAFETY: every pointer is to a local or to a span buffer sized for the call.
+            let r = unsafe { (table.state)(&mut state) };
+            if r != 0 {
+                out_sink_13([f64::from(state.sun.x), f64::from(state.sun.y), f64::from(state.sun.z), f64::from(state.moon.x), f64::from(state.moon.y), f64::from(state.moon.z), f64::from(state.light_direction.x), f64::from(state.light_direction.y), f64::from(state.light_direction.z), f64::from(state.light_color.x), f64::from(state.light_color.y), f64::from(state.light_color.z), f64::from(state.light_intensity)]);
+            }
+            r
+        }
+
+        #[unsafe(export_name = "w2c_ember_ember_web_groups_set_entity_mask")]
+        extern "C" fn ember_web_groups_set_entity_mask(_: *mut ::core::ffi::c_void, id: u32, mask_low: u32, mask_high: u32) -> i32 {
+            // SAFETY: HostApi slots are null or point to 'static tables.
+            let Some(table) = (unsafe { HOST_API.groups.as_ref() }) else { return 0 };
+            let mask = GroupMask { low: mask_low, high: mask_high };
+            // SAFETY: every pointer is to a local or to a span buffer sized for the call.
+            unsafe { (table.set_entity_mask)(id, &mask) }
+        }
+
+        #[unsafe(export_name = "w2c_ember_ember_web_groups_set_peer_mask")]
+        extern "C" fn ember_web_groups_set_peer_mask(_: *mut ::core::ffi::c_void, peer: u32, mask_low: u32, mask_high: u32) -> i32 {
+            // SAFETY: HostApi slots are null or point to 'static tables.
+            let Some(table) = (unsafe { HOST_API.groups.as_ref() }) else { return 0 };
+            let mask = GroupMask { low: mask_low, high: mask_high };
+            // SAFETY: every pointer is to a local or to a span buffer sized for the call.
+            unsafe { (table.set_peer_mask)(peer, &mask) }
+        }
+
+        #[unsafe(export_name = "w2c_ember_ember_web_groups_get_entity_mask_sink")]
+        extern "C" fn ember_web_groups_get_entity_mask_sink(_: *mut ::core::ffi::c_void, id: u32) -> i32 {
+            // SAFETY: HostApi slots are null or point to 'static tables.
+            let Some(table) = (unsafe { HOST_API.groups.as_ref() }) else { return 0 };
+            // SAFETY: all-zero is a valid `GroupMask` (POD).
+            let mut mask: GroupMask = unsafe { ::core::mem::zeroed() };
+            // SAFETY: every pointer is to a local or to a span buffer sized for the call.
+            let r = unsafe { (table.get_entity_mask)(id, &mut mask) };
+            if r != 0 {
+                out_sink_2([f64::from(mask.low), f64::from(mask.high)]);
+            }
+            r
+        }
+
+        #[unsafe(export_name = "w2c_ember_ember_web_groups_get_peer_mask_sink")]
+        extern "C" fn ember_web_groups_get_peer_mask_sink(_: *mut ::core::ffi::c_void, peer: u32) -> i32 {
+            // SAFETY: HostApi slots are null or point to 'static tables.
+            let Some(table) = (unsafe { HOST_API.groups.as_ref() }) else { return 0 };
+            // SAFETY: all-zero is a valid `GroupMask` (POD).
+            let mut mask: GroupMask = unsafe { ::core::mem::zeroed() };
+            // SAFETY: every pointer is to a local or to a span buffer sized for the call.
+            let r = unsafe { (table.get_peer_mask)(peer, &mut mask) };
+            if r != 0 {
+                out_sink_2([f64::from(mask.low), f64::from(mask.high)]);
+            }
+            r
+        }
+
+        #[unsafe(export_name = "w2c_ember0x2Dhost_groupsSendEvent")]
+        extern "C" fn host_ember_web_groups_send_event(_: *mut ::core::ffi::c_void, p_reg: f64, p_payload: u32, p_payload_count: i32) -> i32 {
+            let mem = memory();
+            // SAFETY: HostApi slots are null or point to 'static tables.
+            let Some(table) = (unsafe { HOST_API.groups.as_ref() }) else { return 0 };
+            let Some(scratch) = scratch(mem) else { return 0 };
+            let p_mask_low = scratch.get(0) as u32;
+            let p_mask_high = scratch.get(1) as u32;
+            let p_mask = GroupMask { low: p_mask_low, high: p_mask_high };
+            let Some(p_payload) = mem.bytes(p_payload, p_payload_count) else { return 0 };
+            // SAFETY: every pointer is to a local or a buffer sized for the call.
+            let r = unsafe { (table.send_event)(p_reg as u32, &p_mask, span_ptr(&p_payload), p_payload.len() as u32) };
+            r
+        }
+
+        #[unsafe(export_name = "w2c_ember_ember_web_groups_active_mask_sink")]
+        extern "C" fn ember_web_groups_active_mask_sink(_: *mut ::core::ffi::c_void) -> i32 {
+            // SAFETY: HostApi slots are null or point to 'static tables.
+            let Some(table) = (unsafe { HOST_API.groups.as_ref() }) else { return 0 };
+            // SAFETY: all-zero is a valid `GroupMask` (POD).
+            let mut mask: GroupMask = unsafe { ::core::mem::zeroed() };
+            // SAFETY: every pointer is to a local or to a span buffer sized for the call.
+            let r = unsafe { (table.active_mask)(&mut mask) };
+            if r != 0 {
+                out_sink_2([f64::from(mask.low), f64::from(mask.high)]);
+            }
+            r
+        }
+
+        #[unsafe(export_name = "w2c_ember_ember_web_instances_enable")]
+        extern "C" fn ember_web_instances_enable(_: *mut ::core::ffi::c_void) -> i32 {
+            // SAFETY: HostApi slots are null or point to 'static tables.
+            let Some(table) = (unsafe { HOST_API.instances.as_ref() }) else { return 0 };
+            // SAFETY: every pointer is to a local or to a span buffer sized for the call.
+            unsafe { (table.enable)() }
+        }
+
+        #[unsafe(export_name = "w2c_ember_ember_web_instances_get_current_sink")]
+        extern "C" fn ember_web_instances_get_current_sink(_: *mut ::core::ffi::c_void) -> i32 {
+            // SAFETY: HostApi slots are null or point to 'static tables.
+            let Some(table) = (unsafe { HOST_API.instances.as_ref() }) else { return 0 };
+            // SAFETY: all-zero is a valid `InstanceId` (POD).
+            let mut id: InstanceId = unsafe { ::core::mem::zeroed() };
+            // SAFETY: every pointer is to a local or to a span buffer sized for the call.
+            let r = unsafe { (table.get_current)(&mut id) };
+            if r != 0 {
+                out_sink_2([f64::from(id.low), f64::from(id.high)]);
+            }
+            r
+        }
+
+        #[unsafe(export_name = "w2c_ember_ember_web_instances_route")]
+        extern "C" fn ember_web_instances_route(_: *mut ::core::ffi::c_void) -> u32 {
+            // SAFETY: HostApi slots are null or point to 'static tables.
+            let Some(table) = (unsafe { HOST_API.instances.as_ref() }) else { return 0 };
+            // SAFETY: every pointer is to a local or to a span buffer sized for the call.
+            unsafe { (table.route)() }
+        }
+
+        #[unsafe(export_name = "w2c_ember_ember_web_instances_is_ready")]
+        extern "C" fn ember_web_instances_is_ready(_: *mut ::core::ffi::c_void) -> i32 {
+            // SAFETY: HostApi slots are null or point to 'static tables.
+            let Some(table) = (unsafe { HOST_API.instances.as_ref() }) else { return 0 };
+            // SAFETY: every pointer is to a local or to a span buffer sized for the call.
+            unsafe { (table.is_ready)() }
+        }
+
+        #[unsafe(export_name = "w2c_ember_ember_web_instances_ready")]
+        extern "C" fn ember_web_instances_ready(_: *mut ::core::ffi::c_void, route: u32) -> i32 {
+            // SAFETY: HostApi slots are null or point to 'static tables.
+            let Some(table) = (unsafe { HOST_API.instances.as_ref() }) else { return 0 };
+            // SAFETY: every pointer is to a local or to a span buffer sized for the call.
+            unsafe { (table.ready)(route) }
+        }
+
+        #[unsafe(export_name = "w2c_ember_ember_web_instances_is_peer_ready")]
+        extern "C" fn ember_web_instances_is_peer_ready(_: *mut ::core::ffi::c_void, peer: u32) -> i32 {
+            // SAFETY: HostApi slots are null or point to 'static tables.
+            let Some(table) = (unsafe { HOST_API.instances.as_ref() }) else { return 0 };
+            // SAFETY: every pointer is to a local or to a span buffer sized for the call.
+            unsafe { (table.is_peer_ready)(peer) }
+        }
+
+        #[unsafe(export_name = "w2c_ember_ember_web_instances_claim_identity")]
+        extern "C" fn ember_web_instances_claim_identity(_: *mut ::core::ffi::c_void, peer: u32, low: u32, high: u32) -> i32 {
+            // SAFETY: HostApi slots are null or point to 'static tables.
+            let Some(table) = (unsafe { HOST_API.instances.as_ref() }) else { return 0 };
+            // SAFETY: every pointer is to a local or to a span buffer sized for the call.
+            unsafe { (table.claim_identity)(peer, low, high) }
+        }
+
+        #[unsafe(export_name = "w2c_ember0x2Dhost_instancesQueueTransfer")]
+        extern "C" fn host_ember_web_instances_queue_transfer(_: *mut ::core::ffi::c_void, p_peer: f64, p_data: u32, p_data_count: i32, p_despawns: u32, p_despawns_count: i32) -> i32 {
+            let mem = memory();
+            // SAFETY: HostApi slots are null or point to 'static tables.
+            let Some(table) = (unsafe { HOST_API.instances.as_ref() }) else { return 0 };
+            let Some(scratch) = scratch(mem) else { return 0 };
+            let p_destination_low = scratch.get(0) as u32;
+            let p_destination_high = scratch.get(1) as u32;
+            let p_destination = InstanceId { low: p_destination_low, high: p_destination_high };
+            let Some(p_data) = mem.bytes(p_data, p_data_count) else { return 0 };
+            let Some(p_despawns) = mem.span(p_despawns, p_despawns_count, 4, |at| mem.get::<u32>(at)) else { return 0 };
+            // SAFETY: every pointer is to a local or a buffer sized for the call.
+            let r = unsafe { (table.queue_transfer)(p_peer as u32, &p_destination, span_ptr(&p_data), p_data.len() as u32, span_ptr(&p_despawns), p_despawns.len() as u32) };
+            r
+        }
+
+        #[unsafe(export_name = "w2c_ember_ember_web_instances_callback_sink")]
+        extern "C" fn ember_web_instances_callback_sink(_: *mut ::core::ffi::c_void) -> i32 {
+            // SAFETY: HostApi slots are null or point to 'static tables.
+            let Some(table) = (unsafe { HOST_API.instances.as_ref() }) else { return 0 };
+            // SAFETY: all-zero is a valid `InstanceCall` (POD).
+            let mut call: InstanceCall = unsafe { ::core::mem::zeroed() };
+            // SAFETY: every pointer is to a local or to a span buffer sized for the call.
+            let r = unsafe { (table.callback)(&mut call) };
+            if r != 0 {
+                out_sink_9([f64::from(call.kind), f64::from(call.peer), f64::from(call.other_low), f64::from(call.other_high), f64::from(call.identity_low), f64::from(call.identity_high), f64::from(call.reason), f64::from(call.bytes), f64::from(call.despawns)]);
+            }
+            r
+        }
+
+        #[unsafe(export_name = "w2c_ember0x2Dhost_instancesReadCallback")]
+        extern "C" fn host_ember_web_instances_read_callback(_: *mut ::core::ffi::c_void, p_offset: f64, p_data: u32, p_data_count: i32) -> f64 {
+            let mem = memory();
+            // SAFETY: HostApi slots are null or point to 'static tables.
+            let Some(table) = (unsafe { HOST_API.instances.as_ref() }) else { return 0.0 };
+            let Some(mut p_data_buf) = mem.out_span(p_data, p_data_count, 1, unsafe { ::core::mem::zeroed::<u8>() }) else { return 0.0 };
+            // SAFETY: every pointer is to a local or a buffer sized for the call.
+            let r = unsafe { (table.read_callback)(p_offset as u32, p_data_buf.as_mut_ptr(), p_data_buf.len() as u32) };
+            let r = r.min(p_data_buf.len() as u32);
+            mem.set_bytes(p_data, &p_data_buf[..r as usize]);
+            f64::from(r)
+        }
+
+        #[unsafe(export_name = "w2c_ember0x2Dhost_instancesComplete")]
+        extern "C" fn host_ember_web_instances_complete(_: *mut ::core::ffi::c_void, p_accepted: f64, p_data: u32, p_data_count: i32, p_despawns: u32, p_despawns_count: i32) -> i32 {
+            let mem = memory();
+            // SAFETY: HostApi slots are null or point to 'static tables.
+            let Some(table) = (unsafe { HOST_API.instances.as_ref() }) else { return 0 };
+            let Some(p_data) = mem.bytes(p_data, p_data_count) else { return 0 };
+            let Some(p_despawns) = mem.span(p_despawns, p_despawns_count, 4, |at| mem.get::<u32>(at)) else { return 0 };
+            // SAFETY: every pointer is to a local or a buffer sized for the call.
+            let r = unsafe { (table.complete)(p_accepted as u32, span_ptr(&p_data), p_data.len() as u32, span_ptr(&p_despawns), p_despawns.len() as u32) };
+            r
+        }
+
+        #[unsafe(export_name = "w2c_ember_ember_web_instances_configure_scenes")]
+        extern "C" fn ember_web_instances_configure_scenes(_: *mut ::core::ffi::c_void, enabled: u32) -> i32 {
+            // SAFETY: HostApi slots are null or point to 'static tables.
+            let Some(table) = (unsafe { HOST_API.instances.as_ref() }) else { return 0 };
+            // SAFETY: every pointer is to a local or to a span buffer sized for the call.
+            unsafe { (table.configure_scenes)(enabled) }
+        }
+
+        #[unsafe(export_name = "w2c_ember_ember_web_instances_get_scene_transition_sink")]
+        extern "C" fn ember_web_instances_get_scene_transition_sink(_: *mut ::core::ffi::c_void) -> i32 {
+            // SAFETY: HostApi slots are null or point to 'static tables.
+            let Some(table) = (unsafe { HOST_API.instances.as_ref() }) else { return 0 };
+            // SAFETY: all-zero is a valid `InstanceSceneInfo` (POD).
+            let mut info: InstanceSceneInfo = unsafe { ::core::mem::zeroed() };
+            // SAFETY: every pointer is to a local or to a span buffer sized for the call.
+            let r = unsafe { (table.get_scene_transition)(&mut info) };
+            if r != 0 {
+                out_sink_9([f64::from(info.generation), f64::from(info.route), f64::from(info.instance_low), f64::from(info.instance_high), f64::from(info.stage), f64::from(info.layout), f64::from(info.content_version), f64::from(info.spawn), f64::from(info.buffered_bytes)]);
+            }
+            r
+        }
+
+        #[unsafe(export_name = "w2c_ember_ember_web_instances_resolve_scene")]
+        extern "C" fn ember_web_instances_resolve_scene(_: *mut ::core::ffi::c_void, generation: u32, layout: u32, content_version: u32, spawn: u32) -> i32 {
+            // SAFETY: HostApi slots are null or point to 'static tables.
+            let Some(table) = (unsafe { HOST_API.instances.as_ref() }) else { return 0 };
+            // SAFETY: every pointer is to a local or to a span buffer sized for the call.
+            unsafe { (table.resolve_scene)(generation, layout, content_version, spawn) }
+        }
+
+        #[unsafe(export_name = "w2c_ember_ember_web_instances_install_scene")]
+        extern "C" fn ember_web_instances_install_scene(_: *mut ::core::ffi::c_void, generation: u32, content_version: u32) -> i32 {
+            // SAFETY: HostApi slots are null or point to 'static tables.
+            let Some(table) = (unsafe { HOST_API.instances.as_ref() }) else { return 0 };
+            // SAFETY: every pointer is to a local or to a span buffer sized for the call.
+            unsafe { (table.install_scene)(generation, content_version) }
+        }
+
+        #[unsafe(export_name = "w2c_ember_ember_web_instances_ready_scene")]
+        extern "C" fn ember_web_instances_ready_scene(_: *mut ::core::ffi::c_void, generation: u32) -> i32 {
+            // SAFETY: HostApi slots are null or point to 'static tables.
+            let Some(table) = (unsafe { HOST_API.instances.as_ref() }) else { return 0 };
+            // SAFETY: every pointer is to a local or to a span buffer sized for the call.
+            unsafe { (table.ready_scene)(generation) }
+        }
+
+        #[unsafe(export_name = "w2c_ember_ember_web_instances_fail_scene")]
+        extern "C" fn ember_web_instances_fail_scene(_: *mut ::core::ffi::c_void, generation: u32) -> i32 {
+            // SAFETY: HostApi slots are null or point to 'static tables.
+            let Some(table) = (unsafe { HOST_API.instances.as_ref() }) else { return 0 };
+            // SAFETY: every pointer is to a local or to a span buffer sized for the call.
+            unsafe { (table.fail_scene)(generation) }
+        }
+
+        #[unsafe(export_name = "w2c_ember_ember_web_parties_enable_client")]
+        extern "C" fn ember_web_parties_enable_client(_: *mut ::core::ffi::c_void) -> i32 {
+            // SAFETY: HostApi slots are null or point to 'static tables.
+            let Some(table) = (unsafe { HOST_API.parties.as_ref() }) else { return 0 };
+            // SAFETY: every pointer is to a local or to a span buffer sized for the call.
+            unsafe { (table.enable_client)() }
+        }
+
+        #[unsafe(export_name = "w2c_ember_ember_web_parties_assign")]
+        extern "C" fn ember_web_parties_assign(_: *mut ::core::ffi::c_void, peer: u32, low: u32, high: u32) -> i32 {
+            // SAFETY: HostApi slots are null or point to 'static tables.
+            let Some(table) = (unsafe { HOST_API.parties.as_ref() }) else { return 0 };
+            // SAFETY: every pointer is to a local or to a span buffer sized for the call.
+            unsafe { (table.assign)(peer, low, high) }
+        }
+
+        #[unsafe(export_name = "w2c_ember_ember_web_parties_exclude")]
+        extern "C" fn ember_web_parties_exclude(_: *mut ::core::ffi::c_void, peer: u32, low: u32, high: u32) -> i32 {
+            // SAFETY: HostApi slots are null or point to 'static tables.
+            let Some(table) = (unsafe { HOST_API.parties.as_ref() }) else { return 0 };
+            // SAFETY: every pointer is to a local or to a span buffer sized for the call.
+            unsafe { (table.exclude)(peer, low, high) }
+        }
+
+        #[unsafe(export_name = "w2c_ember0x2Dhost_partiesMembers")]
+        extern "C" fn host_ember_web_parties_members(_: *mut ::core::ffi::c_void, p_peer: f64, p_entries: u32, p_entries_count: i32) -> f64 {
+            let mem = memory();
+            // SAFETY: HostApi slots are null or point to 'static tables.
+            let Some(table) = (unsafe { HOST_API.parties.as_ref() }) else { return 0.0 };
+            let Some(mut p_entries_buf) = mem.out_span(p_entries, p_entries_count, 32, unsafe { ::core::mem::zeroed::<PartyEntry>() }) else { return 0.0 };
+            // SAFETY: every pointer is to a local or a buffer sized for the call.
+            let r = unsafe { (table.members)(p_peer as u32, p_entries_buf.as_mut_ptr(), p_entries_buf.len() as u32) };
+            let r = r.min(p_entries_buf.len() as u32);
+            for (i, v) in p_entries_buf[..r as usize].iter().enumerate() {
+                let at = p_entries + i as u32 * 32;
+                mem.set(at, v.party_low);
+                mem.set(at + 4, v.party_high);
+                mem.set(at + 8, v.member_low);
+                mem.set(at + 12, v.member_high);
+                mem.set(at + 16, v.instance_low);
+                mem.set(at + 20, v.instance_high);
+                mem.set(at + 24, v.ready);
+                mem.set(at + 28, v.is_self);
+            }
+            f64::from(r)
+        }
+
+        #[unsafe(export_name = "w2c_ember0x2Dhost_partiesSendTo")]
+        extern "C" fn host_ember_web_parties_send_to(_: *mut ::core::ffi::c_void, p_peer: f64, p_low: f64, p_high: f64, p_data: u32, p_data_count: i32) -> i32 {
+            let mem = memory();
+            // SAFETY: HostApi slots are null or point to 'static tables.
+            let Some(table) = (unsafe { HOST_API.parties.as_ref() }) else { return 0 };
+            let Some(p_data) = mem.bytes(p_data, p_data_count) else { return 0 };
+            // SAFETY: every pointer is to a local or a buffer sized for the call.
+            let r = unsafe { (table.send_to)(p_peer as u32, p_low as u32, p_high as u32, span_ptr(&p_data), p_data.len() as u32) };
+            r
+        }
+
+        #[unsafe(export_name = "w2c_ember0x2Dhost_partiesReceiveMessage")]
+        extern "C" fn host_ember_web_parties_receive_message(_: *mut ::core::ffi::c_void, p_data: u32, p_data_count: i32) -> f64 {
+            let mem = memory();
+            // SAFETY: HostApi slots are null or point to 'static tables.
+            let Some(table) = (unsafe { HOST_API.parties.as_ref() }) else { return 0.0 };
+            let Some(mut p_data_buf) = mem.out_span(p_data, p_data_count, 1, unsafe { ::core::mem::zeroed::<u8>() }) else { return 0.0 };
+            // SAFETY: every pointer is to a local or a buffer sized for the call.
+            let r = unsafe { (table.receive_message)(p_data_buf.as_mut_ptr(), p_data_buf.len() as u32) };
+            let r = r.min(p_data_buf.len() as u32);
+            mem.set_bytes(p_data, &p_data_buf[..r as usize]);
+            f64::from(r)
+        }
+
+        #[unsafe(export_name = "w2c_ember0x2Dhost_realmStageTicket")]
+        extern "C" fn host_ember_web_realm_stage_ticket(_: *mut ::core::ffi::c_void, p_ticket: u32, p_ticket_count: i32) -> i32 {
+            let mem = memory();
+            // SAFETY: HostApi slots are null or point to 'static tables.
+            let Some(table) = (unsafe { HOST_API.realm.as_ref() }) else { return 0 };
+            let Some(p_ticket) = mem.bytes(p_ticket, p_ticket_count) else { return 0 };
+            // SAFETY: every pointer is to a local or a buffer sized for the call.
+            let r = unsafe { (table.stage_ticket)(span_ptr(&p_ticket), p_ticket.len() as u32) };
+            r
+        }
+
+        #[unsafe(export_name = "w2c_ember0x2Dhost_realmReadCommitted")]
+        extern "C" fn host_ember_web_realm_read_committed(_: *mut ::core::ffi::c_void, p_peer: f64, p_data: u32, p_data_count: i32) -> f64 {
+            let mem = memory();
+            // SAFETY: HostApi slots are null or point to 'static tables.
+            let Some(table) = (unsafe { HOST_API.realm.as_ref() }) else { return 0.0 };
+            let Some(mut p_data_buf) = mem.out_span(p_data, p_data_count, 1, unsafe { ::core::mem::zeroed::<u8>() }) else { return 0.0 };
+            // SAFETY: every pointer is to a local or a buffer sized for the call.
+            let r = unsafe { (table.read_committed)(p_peer as u32, p_data_buf.as_mut_ptr(), p_data_buf.len() as u32) };
+            let r = r.min(p_data_buf.len() as u32);
+            mem.set_bytes(p_data, &p_data_buf[..r as usize]);
+            f64::from(r)
+        }
+
+        #[unsafe(export_name = "w2c_ember0x2Dhost_realmQueueSpawn")]
+        extern "C" fn host_ember_web_realm_queue_spawn(_: *mut ::core::ffi::c_void, p_peer: f64, p_low: f64, p_high: f64, p_data: u32, p_data_count: i32) -> i32 {
+            let mem = memory();
+            // SAFETY: HostApi slots are null or point to 'static tables.
+            let Some(table) = (unsafe { HOST_API.realm.as_ref() }) else { return 0 };
+            let Some(p_data) = mem.bytes(p_data, p_data_count) else { return 0 };
+            // SAFETY: every pointer is to a local or a buffer sized for the call.
+            let r = unsafe { (table.queue_spawn)(p_peer as u32, p_low as u32, p_high as u32, span_ptr(&p_data), p_data.len() as u32) };
             r
         }
     };
