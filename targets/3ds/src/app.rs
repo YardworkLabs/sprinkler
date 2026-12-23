@@ -15,6 +15,7 @@ use crate::replay::Replay;
 use crate::sys;
 
 const DECODE_THREADS: usize = 1;
+const THREAD_STACK: usize = 128 << 10;
 
 struct Horizon {
     renderer: Renderer,
@@ -177,7 +178,7 @@ impl Host for Horizon {
 
 pub fn run() -> i32 {
     // SAFETY: no other thread runs yet.
-    unsafe { std::env::set_var("RUST_MIN_STACK", (512 * 1024).to_string()) };
+    unsafe { std::env::set_var("RUST_MIN_STACK", THREAD_STACK.to_string()) };
     // SAFETY: called once, before any thread logs.
     unsafe { sys::e3ds_log_init() };
     ember_host::init_logging(sys::debug, |text| {
