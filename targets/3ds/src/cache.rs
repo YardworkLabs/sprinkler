@@ -7,7 +7,7 @@ use ember_ui::GlyphAtlas;
 
 use ember_quad2d::draw::Source;
 use ember_quad2d::mask::Mask;
-use ember_quad2d::texture::{Layout, Tiles, drawable, rgba8};
+use ember_quad2d::texture::{Layout, Tiles, rgba8};
 
 pub const EVICT_EVERY_FRAMES: u64 = 60;
 
@@ -207,10 +207,12 @@ impl<T: Copy> TextureCache<T> {
                 return None;
             }
         }
-        let data = assets
-            .textures
-            .get(TextureId(id))
-            .filter(|data| drawable(data))?;
+        let data = assets.textures.get(TextureId(id)).filter(|data| {
+            data.array_layers.is_none()
+                && data.width > 0
+                && data.height > 0
+                && (data.is_compressed() || rgba8(data))
+        })?;
         let old = self.textures.remove(&key);
         let failed_before = old.as_ref().is_some_and(|old| old.upload.is_none());
         let mut old = old.and_then(|old| old.upload);
