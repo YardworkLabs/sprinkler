@@ -60,6 +60,14 @@ pub fn image_format(data: &TextureData) -> Format {
     ))
 }
 
+pub fn upload_format(data: &TextureData, sixteen_bit: bool) -> Format {
+    if sixteen_bit {
+        image_format(data)
+    } else {
+        Format::Rgba8
+    }
+}
+
 pub fn tile_a8(pixels: &[u8], width: u32, [x, y, w, h]: [u32; 4], layout: Layout, out: &mut [u8]) {
     for row in y..y + h {
         let line = &pixels[(row * width) as usize..];
@@ -214,6 +222,11 @@ mod tests {
             [&opaque, &cut_out, &soft].map(image_format),
             [Format::Rgb565, Format::Rgba5551, Format::Rgba4]
         );
+        assert_eq!(
+            [&opaque, &cut_out, &soft].map(|data| upload_format(data, false)),
+            [Format::Rgba8; 3]
+        );
+        assert_eq!(upload_format(&soft, true), Format::Rgba4);
         let layout = layout(2, 2);
         let mut out = vec![0; layout.texels() * 2];
         tile_image(&opaque, layout, Format::Rgb565, 0..layout.height, &mut out);

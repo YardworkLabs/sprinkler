@@ -33,7 +33,7 @@ tools/3ds/build-3dsx.sh --script /abs/Game.a --project Game.emproj --out out/3ds
 | Option | Use it to |
 |---|---|
 | `--cia` | Also build `<Name>.cia`. The project id sets its unique ID |
-| `--memory <mode>` | Choose the app memory mode: `64MB` (default), `72MB`, `80MB`, `96MB` for an Old 3DS, or `124MB`, `178MB` for a New 3DS (804 MHz CPU and L2 cache) |
+| `--memory <mode>` | Choose the app memory mode: `64MB` (default), `72MB`, `80MB`, `96MB` for an Old 3DS, or `124MB`, `178MB` for a New 3DS (804 MHz CPU and L2 cache, and the crates that draw compile at opt-level 2) |
 | `--heap <MiB>` | Set the libctru heap. The default is 16 |
 | `--linear <MiB>` | Set the linear heap for GPU textures and audio. The default is 8 |
 | `--cook "<options>"`, `--no-cook` | Cook the RomFS assets, or pack them as supplied |
@@ -66,6 +66,8 @@ cargo run --locked -p ember-3ds-texture --features cook -- --help
 |---|---|
 | `EMBER_3DS_COOK` | Give the `--cook` options when neither cook flag is passed, so `ember package` cooks too |
 | `EMBER_3DS_TEXTURE_BUDGET_KIB` | Cap resident image textures. Set it for the build |
+| `EMBER_3DS_16BIT_IMAGES=1` | Upload images that are not cooked in 16 bits: RGB565 when opaque, RGBA5551 for cut-outs, RGBA4 for soft alpha. Halves their memory and loses color precision. The default is RGBA8. Set it for the build |
+| `CARGO_PROFILE_RELEASE_OPT_LEVEL` | Set the opt-level of the release build. The default is `s` |
 | `EMBER_3DS_TITLE`, `EMBER_3DS_AUTHOR` | Override the title and author in the SMDH |
 | `EMBER_3DS_ICON` | Use a 48x48 PNG as the icon |
 | `EMBER_3DS_TOOLS` | Name the folder with `makerom` and `bannertool` |

@@ -26,14 +26,16 @@ tools/3ds/build-3dsx.sh --script /abs/Name.a --project path/Game.ember|Game.empr
 --out        output directory (default out/3ds)
 --cia        also build an installable <Name>.cia with makerom and bannertool; the project id gives its unique ID
 --memory     the app memory mode, default 64MB: 64MB 72MB 80MB 96MB run on an Old 3DS, 124MB 178MB need a New 3DS
-             (and turn on its 804 MHz CPU and L2 cache); a game started with less app memory stops with a message
+             (and turn on its 804 MHz CPU and L2 cache, and compile the crates that draw for speed); a game started
+             with less app memory stops with a message
 --heap       libctru heap in MiB (default 16); the GC gets what the heaps leave of the memory mode
 --linear     linear heap in MiB for GPU textures and audio (default 8)
 --replay     replay and delete the button presses in sdmc:/3ds/ember-input.txt at start (tools/3ds/run-azahar.sh --keys);
              for test builds only
 
 Needs DEVKITPRO with devkitARM, libctru, citro2d and citro3d, and the tools/consoles.sh nightly with rust-src.
-EMBER_3DS_COOK gives --cook options when neither flag is passed, so ember package --target 3ds cooks too. EMBER_3DS_TEXTURE_BUDGET_KIB, set for the build, caps resident image textures. EMBER sets the ember binary; EMBER_3DS_TITLE, EMBER_3DS_AUTHOR and EMBER_3DS_ICON (48x48 PNG) override the SMDH.
+CARGO_PROFILE_RELEASE_OPT_LEVEL sets the release build's opt-level (default s).
+EMBER_3DS_COOK gives --cook options when neither flag is passed, so ember package --target 3ds cooks too. EMBER_3DS_TEXTURE_BUDGET_KIB, set for the build, caps resident image textures. EMBER_3DS_16BIT_IMAGES=1, set for the build, uploads images that are not cooked in 16 bits. EMBER sets the ember binary; EMBER_3DS_TITLE, EMBER_3DS_AUTHOR and EMBER_3DS_ICON (48x48 PNG) override the SMDH.
 --cia needs makerom and bannertool in EMBER_3DS_TOOLS, $DEVKITPRO/tools/bin or PATH. ember package --target 3ds passes
 --cia, --replay, --memory, --heap and --linear from EMBER_3DS_CIA=1, EMBER_3DS_REPLAY=1, EMBER_3DS_MEMORY, EMBER_3DS_HEAP_MIB
 and EMBER_3DS_LINEAR_MIB.
@@ -41,6 +43,7 @@ USAGE
   exit "${1:-0}"
 }
 
+draw_crates=(ember-3ds ember-3ds-texture ember-quad2d ember-mesh3d ember-core ember-gfx ember-scene glam)
 script=""
 project=""
 assets_arg=default
@@ -210,7 +213,10 @@ if [ "$release" = 1 ]; then
   cargo_profile=release
   cargo_args+=(--release)
   export CARGO_PROFILE_RELEASE_LTO=fat CARGO_PROFILE_RELEASE_CODEGEN_UNITS=1
-  export CARGO_PROFILE_RELEASE_OPT_LEVEL=s CARGO_PROFILE_RELEASE_PANIC=abort
+  export CARGO_PROFILE_RELEASE_OPT_LEVEL="${CARGO_PROFILE_RELEASE_OPT_LEVEL:-s}" CARGO_PROFILE_RELEASE_PANIC=abort
+  if [ "$system_mode_ext" != Legacy ]; then
+    for crate in "${draw_crates[@]}"; do cargo_args+=(--config "profile.release.package.$crate.opt-level=2"); done
+  fi
 else
   cargo_profile=debug
 fi
