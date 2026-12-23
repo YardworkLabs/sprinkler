@@ -596,14 +596,11 @@ impl Renderer3d {
         let Some(id) = item.surface.texture else {
             return;
         };
-        if textures
-            .tiles(&*gpu, assets, Source::Texture(id.0))
-            .is_none()
-        {
+        let Some(tiles) = textures.tiles(&*gpu, assets, Source::Texture(id.0)) else {
             textures.warm(gpu, assets, id.0, 0);
             return;
-        }
-        for part in self.meshes.parts(item.mesh) {
+        };
+        for part in self.meshes.parts(item.mesh, grid(tiles)) {
             textures.warm(gpu, assets, id.0, part.tile);
         }
     }

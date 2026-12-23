@@ -169,6 +169,7 @@ struct Cached<M> {
     retry: Option<u64>,
     grid: Option<Grid>,
     parts: Vec<Part>,
+    seen: Option<u64>,
 }
 
 pub struct MeshCache<M> {
@@ -207,6 +208,7 @@ impl<M: Copy> MeshCache<M> {
     ) -> Option<(M, &[Vertex], &[Part])> {
         self.refresh(gpu, assets, id, grid)?;
         self.write(gpu, assets, id, &mut || true);
+        self.meshes.get_mut(&id.0)?.seen = Some(self.frames);
         self.cached(id)
     }
 
@@ -217,7 +219,13 @@ impl<M: Copy> MeshCache<M> {
         id: MeshId,
         grid: Option<Grid>,
     ) {
-        if self.refresh(gpu, assets, id, grid) == Some(true) {
+        let in_view = self
+            .meshes
+            .get(&id.0)
+            .and_then(|c| c.seen)
+            .is_some_and(|frame| frame + 1 >= self.frames);
+        if !in_view && self.refresh(gpu, assets, id, grid) == Some(true) {
+            self.unfinished.retain(|&waiting| waiting != id);
             self.unfinished.push_back(id);
             while self.unfinished.len() > 1 && self.waiting() > WAITING {
                 if let Some(oldest) = self.unfinished.pop_front() {
@@ -300,8 +308,11 @@ impl<M: Copy> MeshCache<M> {
         Some((cached.mesh?, &cached.bind_pose, &cached.parts))
     }
 
-    pub fn parts(&self, id: MeshId) -> &[Part] {
-        self.meshes.get(&id.0).map_or(&[], |c| &c.parts)
+    pub fn parts(&self, id: MeshId, grid: Grid) -> &[Part] {
+        self.meshes
+            .get(&id.0)
+            .filter(|c| c.grid == Some(grid))
+            .map_or(&[], |c| &c.parts)
     }
 
     fn upload<G: Gpu<Mesh = M>>(
@@ -389,6 +400,7 @@ impl<M: Copy> MeshCache<M> {
                 retry,
                 grid,
                 parts,
+                seen: None,
             },
         );
         Some(())
@@ -954,6 +966,59 @@ mod tests {
                 "{count} vertices each"
             );
         }
+    }
+
+    #[test]
+    fn a_mesh_that_changes_every_frame_waits_once_and_lets_the_others_finish() {
+        let mut assets = AssetStore::new();
+        let [changing, still] = [0; 2].map(|_| assets.meshes.insert(wavy(900)));
+        let mut gpu = Fake {
+            room: 2,
+            ..Default::default()
+        };
+        let mut cache = MeshCache::default();
+        for _ in 0..8 {
+            assets.meshes.get_mut(changing).unwrap();
+            for id in [changing, still] {
+                cache.warm(&mut gpu, &assets, id, None);
+            }
+            cache.advance(&mut gpu, &assets, || false);
+            cache.end_frame();
+        }
+        assert!(cache.cached(still).is_some());
+        assert_eq!(cache.unfinished.len(), 1);
+    }
+
+    #[test]
+    fn a_draw_out_of_view_leaves_a_mesh_in_view_as_it_is_cut() {
+        let grid = |tile: f32| Grid {
+            size: Vec2::splat(128.0),
+            tile: Vec2::splat(tile),
+            columns: (128.0 / tile) as u32,
+            rows: (128.0 / tile) as u32,
+        };
+        let (seen, hidden) = (grid(64.0), grid(32.0));
+        let mut assets = AssetStore::new();
+        let id = assets.meshes.insert(wavy(900));
+        let mut gpu = Fake {
+            room: 1,
+            ..Default::default()
+        };
+        let mut cache = MeshCache::default();
+        for _ in 0..3 {
+            assert!(cache.get(&mut gpu, &assets, id, Some(seen)).is_some());
+            cache.warm(&mut gpu, &assets, id, Some(hidden));
+            cache.advance(&mut gpu, &assets, || false);
+            assert!(cache.cached(id).is_some(), "still drawn");
+            assert!(!cache.parts(id, seen).is_empty());
+            assert!(cache.parts(id, hidden).is_empty(), "cut for another image");
+            cache.end_frame();
+        }
+        assert_eq!(gpu.tries, 1);
+        cache.end_frame();
+        cache.warm(&mut gpu, &assets, id, Some(hidden));
+        assert_eq!(gpu.tries, 2, "cut again once out of view");
+        assert!(!cache.parts(id, hidden).is_empty());
     }
 
     #[test]
