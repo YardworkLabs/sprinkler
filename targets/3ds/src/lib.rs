@@ -7,6 +7,8 @@ pub mod cut;
 pub mod input;
 #[cfg(feature = "render3d")]
 pub mod lighting;
+#[cfg(any(feature = "animation-lz4", feature = "seek-lz4"))]
+pub mod lz4;
 #[cfg(feature = "render3d")]
 pub mod mesh_cache;
 #[cfg(feature = "replay")]
@@ -22,6 +24,8 @@ mod app;
 mod gpu;
 #[cfg(all(target_os = "horizon", feature = "render3d"))]
 mod render3d;
+#[cfg(target_os = "horizon")]
+mod romfs;
 #[cfg(all(target_os = "horizon", feature = "net-http"))]
 mod soc;
 #[cfg(target_os = "horizon")]

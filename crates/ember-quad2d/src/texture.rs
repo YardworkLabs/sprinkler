@@ -1,4 +1,4 @@
-use std::ops::RangeInclusive;
+use std::ops::{Range, RangeInclusive};
 use std::sync::LazyLock;
 
 use ember_core::Vec2;
@@ -203,7 +203,16 @@ pub fn srgb_encode(c: f32) -> f32 {
 static SRGB_ENCODE: LazyLock<[u8; 256]> =
     LazyLock::new(|| std::array::from_fn(|i| (srgb_encode(i as f32 / 255.0) * 255.0 + 0.5) as u8));
 
-pub fn image_texels(data: &TextureData, layout: Layout, mut put: impl FnMut(u32, u32, [u8; 4])) {
+pub fn image_texels(data: &TextureData, layout: Layout, put: impl FnMut(u32, u32, [u8; 4])) {
+    image_rows(data, layout, 0..layout.height, put);
+}
+
+pub fn image_rows(
+    data: &TextureData,
+    layout: Layout,
+    rows: Range<u32>,
+    mut put: impl FnMut(u32, u32, [u8; 4]),
+) {
     let readable = rgba8_byte_len(data.width, data.height, 1)
         .is_some_and(|len| len > 0 && len <= data.pixels.len());
     if !readable || layout.image_width == 0 || layout.image_height == 0 {
@@ -216,7 +225,7 @@ pub fn image_texels(data: &TextureData, layout: Layout, mut put: impl FnMut(u32,
     let columns: Vec<usize> = (0..layout.width)
         .map(|x| source(x, layout.image_width, data.width) * 4)
         .collect();
-    for row in 0..layout.height {
+    for row in rows {
         let source_row = source(row, layout.image_height, data.height);
         let line = &data.pixels[source_row * data.width as usize * 4..][..data.width as usize * 4];
         for (x, &column) in (0..).zip(&columns) {

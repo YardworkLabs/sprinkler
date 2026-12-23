@@ -1,5 +1,5 @@
-use std::collections::HashMap;
-use std::ops::RangeInclusive;
+use std::collections::{HashMap, VecDeque};
+use std::ops::{Range, RangeInclusive};
 
 use ember_core::AssetStore;
 use ember_core::ember_gfx::{Filter, TextureData, TextureId};
@@ -72,6 +72,7 @@ pub trait Gpu {
         None
     }
 
+    fn slice(&self, data: &TextureData, layout: Layout, format: Format) -> usize;
     fn write_image(
         &mut self,
         texture: Self::Texture,
@@ -79,6 +80,7 @@ pub trait Gpu {
         format: Format,
         data: &TextureData,
         tile: u32,
+        bytes: Range<usize>,
     ) -> bool;
     fn write_mask(&mut self, texture: Self::Texture, layout: Layout, mask: &Mask);
     fn write_glyphs(
@@ -111,6 +113,7 @@ impl<T> Upload<T> {
 
 struct Cached<T> {
     upload: Option<Upload<T>>,
+    written: usize,
     revision: u64,
     used: u64,
 }
@@ -123,6 +126,7 @@ struct CachedMask<T> {
 
 pub struct TextureCache<T> {
     textures: HashMap<(u64, u32), Cached<T>>,
+    unfinished: VecDeque<(u64, u32)>,
     glyph_pages: Vec<Option<(T, Layout)>>,
     masks: HashMap<Mask, CachedMask<T>>,
     frames: u64,
@@ -135,6 +139,7 @@ impl<T> Default for TextureCache<T> {
     fn default() -> Self {
         Self {
             textures: HashMap::new(),
+            unfinished: VecDeque::new(),
             glyph_pages: Vec::new(),
             masks: HashMap::new(),
             frames: 0,
@@ -196,12 +201,100 @@ impl<T: Copy> TextureCache<T> {
         id: u64,
         tile: u32,
     ) -> Option<(T, Layout)> {
+        self.load(gpu, assets, id, tile, true)
+    }
+
+    pub fn warm<G: Gpu<Texture = T>>(
+        &mut self,
+        gpu: &mut G,
+        assets: &AssetStore,
+        id: u64,
+        tile: u32,
+    ) -> Option<(T, Layout)> {
+        self.load(gpu, assets, id, tile, false)
+    }
+
+    pub fn advance<G: Gpu<Texture = T>>(
+        &mut self,
+        gpu: &mut G,
+        assets: &AssetStore,
+        mut more: impl FnMut() -> bool,
+    ) {
+        while let Some(&key) = self.unfinished.front() {
+            let id = TextureId(key.0);
+            let left = self
+                .textures
+                .get(&key)
+                .filter(|c| c.revision == assets.textures.revision(id))
+                .and_then(|c| c.upload.filter(|u| c.written < u.bytes()));
+            let (Some(upload), Some(data)) = (left, assets.textures.get(id)) else {
+                self.unfinished.pop_front();
+                continue;
+            };
+            let slice = gpu.slice(data, upload.layout, upload.format);
+            self.write(gpu, data, key, slice);
+            if !more() {
+                break;
+            }
+        }
+    }
+
+    fn write<G: Gpu<Texture = T>>(
+        &mut self,
+        gpu: &mut G,
+        data: &TextureData,
+        key: (u64, u32),
+        len: usize,
+    ) -> bool {
+        let Some((cached, upload)) = self
+            .textures
+            .get_mut(&key)
+            .and_then(|c| c.upload.map(|upload| (c, upload)))
+        else {
+            return false;
+        };
+        let end = upload.bytes().min(cached.written + len);
+        let bytes = cached.written..end;
+        if gpu.write_image(
+            upload.texture,
+            upload.layout,
+            upload.format,
+            data,
+            key.1,
+            bytes,
+        ) {
+            cached.written = end;
+            return end == upload.bytes();
+        }
+        cached.upload = None;
+        self.resident -= upload.bytes();
+        gpu.free(upload.texture);
+        false
+    }
+
+    fn load<G: Gpu<Texture = T>>(
+        &mut self,
+        gpu: &mut G,
+        assets: &AssetStore,
+        id: u64,
+        tile: u32,
+        whole: bool,
+    ) -> Option<(T, Layout)> {
         let key = (id, tile);
         let (revision, now) = (assets.textures.revision(TextureId(id)), self.frames);
         if let Some(cached) = self.textures.get_mut(&key) {
             if cached.revision == revision {
                 cached.used = now;
-                return cached.upload.map(|upload| (upload.texture, upload.layout));
+                let upload = cached.upload?;
+                let ready = cached.written == upload.bytes()
+                    || whole
+                        && self.write(
+                            gpu,
+                            assets.textures.get(TextureId(id))?,
+                            key,
+                            upload.bytes(),
+                        );
+                return ready.then_some((upload.texture, upload.layout));
             }
             if cached.upload.is_none() && cached.revision == 0 && cached.used == now {
                 return None;
@@ -239,6 +332,7 @@ impl<T: Copy> TextureCache<T> {
                 key,
                 Cached {
                     upload: None,
+                    written: 0,
                     revision,
                     used: now,
                 },
@@ -261,6 +355,7 @@ impl<T: Copy> TextureCache<T> {
                         key,
                         Cached {
                             upload: None,
+                            written: 0,
                             revision: 0,
                             used: now,
                         },
@@ -275,28 +370,22 @@ impl<T: Copy> TextureCache<T> {
             format,
             filtering,
         };
-        if !gpu.write_image(texture, layout, format, data, tile) {
-            self.resident -= upload.bytes();
-            gpu.free(texture);
-            self.textures.insert(
-                key,
-                Cached {
-                    upload: None,
-                    revision,
-                    used: now,
-                },
-            );
-            return None;
-        }
         self.textures.insert(
             key,
             Cached {
                 upload: Some(upload),
+                written: 0,
                 revision,
                 used: now,
             },
         );
-        Some((texture, layout))
+        if !whole {
+            self.unfinished.retain(|&waiting| waiting != key);
+            self.unfinished.push_back(key);
+            return None;
+        }
+        self.write(gpu, data, key, upload.bytes())
+            .then_some((texture, layout))
     }
 
     fn create<G: Gpu<Texture = T>>(
@@ -459,6 +548,7 @@ mod tests {
         filterings: Vec<Filtering>,
         writes: Vec<u32>,
         tiles_written: Vec<u32>,
+        slices: Vec<(u32, Range<usize>)>,
         unreadable: bool,
     }
 
@@ -491,16 +581,24 @@ mod tests {
             })
         }
 
+        fn slice(&self, _: &TextureData, _: Layout, _: Format) -> usize {
+            100
+        }
+
         fn write_image(
             &mut self,
             texture: u32,
-            _: Layout,
-            _: Format,
+            layout: Layout,
+            format: Format,
             _: &TextureData,
             tile: u32,
+            bytes: Range<usize>,
         ) -> bool {
-            self.writes.push(texture);
-            self.tiles_written.push(tile);
+            self.slices.push((texture, bytes.clone()));
+            if bytes.end == layout.texels() * format.texel_bytes() {
+                self.writes.push(texture);
+                self.tiles_written.push(tile);
+            }
             !self.unreadable
         }
 
@@ -800,5 +898,133 @@ mod tests {
         gpu.unreadable = false;
         assets.textures.get_mut(id(source)).unwrap();
         assert!(cache.get(&mut gpu, &assets, &[], source).is_some());
+    }
+
+    #[test]
+    fn a_warmed_texture_comes_in_slices_and_is_drawn_only_once_it_is_whole() {
+        let (mut gpu, mut assets, mut cache) = (gpu(8), AssetStore::new(), TextureCache::default());
+        let [a, b] = [image(&mut assets, 4), image(&mut assets, 4)].map(|source| id(source).0);
+        cache.begin_frame(&mut gpu, &assets);
+        assert_eq!(
+            [a, b].map(|id| cache.warm(&mut gpu, &assets, id, 0)),
+            [None, None]
+        );
+        assert!(
+            gpu.slices.is_empty(),
+            "a warmed texture is only made room for"
+        );
+        cache.advance(&mut gpu, &assets, || false);
+        assert_eq!(
+            gpu.slices,
+            [(1, 0..100)],
+            "one slice even when no time is left"
+        );
+        cache.end_frame();
+        cache.begin_frame(&mut gpu, &assets);
+        assert_eq!(cache.warm(&mut gpu, &assets, a, 0), None);
+        assert_eq!(
+            cache.tile(&mut gpu, &assets, b, 0).map(|t| t.0),
+            Some(2),
+            "a draw in view writes the whole texture"
+        );
+        let mut slices = 0;
+        cache.advance(&mut gpu, &assets, || {
+            slices += 1;
+            slices < 2
+        });
+        assert_eq!(
+            gpu.slices[1..],
+            [(2, 0..256), (1, 100..200), (1, 200..256)],
+            "nobody has to submit it again"
+        );
+        assert_eq!(cache.warm(&mut gpu, &assets, a, 0).map(|t| t.0), Some(1));
+        cache.advance(&mut gpu, &assets, || panic!("nothing left to write"));
+        assert_eq!((gpu.writes, gpu.creates), (vec![2, 1], 2));
+    }
+
+    #[test]
+    fn an_unfinished_texture_finishes_when_seen_and_starts_over_when_its_image_changes() {
+        let (mut gpu, mut assets, mut cache) = (gpu(8), AssetStore::new(), TextureCache::default());
+        let [seen, changed, gone] = [
+            image(&mut assets, 4),
+            image(&mut assets, 4),
+            image(&mut assets, 4),
+        ]
+        .map(|source| id(source).0);
+        cache.begin_frame(&mut gpu, &assets);
+        for id in [seen, changed, gone] {
+            cache.warm(&mut gpu, &assets, id, 0);
+        }
+        cache.advance(&mut gpu, &assets, || false);
+        assert_eq!(cache.tile(&mut gpu, &assets, seen, 0).map(|t| t.0), Some(1));
+        assert_eq!(gpu.slices, [(1, 0..100), (1, 100..256)], "the rest at once");
+        cache.advance(&mut gpu, &assets, || false);
+        assets.textures.get_mut(TextureId(changed)).unwrap();
+        assets.textures.remove(TextureId(gone));
+        cache.advance(&mut gpu, &assets, || true);
+        assert_eq!(gpu.slices[2..], [(2, 0..100)], "neither goes on by itself");
+        assert_eq!(cache.warm(&mut gpu, &assets, changed, 0), None);
+        cache.advance(&mut gpu, &assets, || true);
+        assert_eq!(gpu.slices[3..], [(2, 0..100), (2, 100..200), (2, 200..256)]);
+        assert_eq!(
+            cache.warm(&mut gpu, &assets, changed, 0).map(|t| t.0),
+            Some(2)
+        );
+        next_eviction(&mut cache, &mut gpu, &assets);
+        assert_eq!(gpu.live, [1, 2]);
+    }
+
+    #[test]
+    fn a_texture_that_changes_every_frame_waits_once_and_lets_the_others_finish() {
+        let (mut gpu, mut assets, mut cache) = (gpu(8), AssetStore::new(), TextureCache::default());
+        let [changing, still] =
+            [image(&mut assets, 4), image(&mut assets, 4)].map(|source| id(source).0);
+        cache.begin_frame(&mut gpu, &assets);
+        for _ in 0..8 {
+            assets.textures.get_mut(TextureId(changing)).unwrap();
+            for id in [changing, still] {
+                cache.warm(&mut gpu, &assets, id, 0);
+            }
+            cache.advance(&mut gpu, &assets, || false);
+        }
+        assert!(cache.warm(&mut gpu, &assets, still, 0).is_some());
+        assert_eq!(cache.unfinished.len(), 1);
+    }
+
+    #[test]
+    fn an_unfinished_texture_can_be_evicted_or_fail_and_leaves_the_queue() {
+        let (mut gpu, mut assets, mut cache) = (gpu(8), AssetStore::new(), TextureCache::default());
+        cache.set_budget(2 * 8 * 8 * 4);
+        let [warmed, b, c] = [
+            image(&mut assets, 4),
+            image(&mut assets, 4),
+            image(&mut assets, 4),
+        ]
+        .map(|source| id(source).0);
+        cache.begin_frame(&mut gpu, &assets);
+        cache.warm(&mut gpu, &assets, warmed, 0);
+        cache.advance(&mut gpu, &assets, || false);
+        cache.end_frame();
+        cache.begin_frame(&mut gpu, &assets);
+        assert!(
+            [b, c]
+                .iter()
+                .all(|&id| cache.tile(&mut gpu, &assets, id, 0).is_some())
+        );
+        assert_eq!(gpu.live, [2, 3], "the draws in view took its place");
+        cache.advance(&mut gpu, &assets, || panic!("nothing left to write"));
+        cache.end_frame();
+        cache.begin_frame(&mut gpu, &assets);
+        cache.warm(&mut gpu, &assets, warmed, 0);
+        gpu.unreadable = true;
+        cache.advance(&mut gpu, &assets, || true);
+        assert_eq!(
+            (
+                cache.warm(&mut gpu, &assets, warmed, 0),
+                gpu.live.len(),
+                cache.resident
+            ),
+            (None, 1, 256)
+        );
     }
 }

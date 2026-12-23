@@ -1,24 +1,43 @@
-use ember_pack::blocks::{self, Asset, BLOCK};
+use std::fs::File;
+use std::io::{self, Read};
+use std::sync::OnceLock;
+
+use ember_pack::blocks::{self, Asset, BLOCK, BlockDecoder};
 
 pub const MAGIC: &[u8; 8] = b"E3DIDX01";
 pub const LZ4_PAGE_TAG: u8 = 0;
 pub const INDEXED_PAGE_TAG: u8 = 1;
 const TILE: usize = 128;
 
-pub fn open(file: std::fs::File) -> std::io::Result<Asset> {
+static LZ4: OnceLock<BlockDecoder> = OnceLock::new();
+
+pub fn set_lz4_decoder(decoder: BlockDecoder) {
+    let _ = LZ4.set(decoder);
+}
+
+fn lz4(src: &[u8], out: &mut [u8]) -> Option<()> {
+    LZ4.get().copied().unwrap_or(blocks::decode)(src, out)
+}
+
+pub fn open(mut file: File) -> io::Result<Asset> {
+    let mut magic = [0; 8];
+    file.read_exact(&mut magic)?;
+    if &magic == blocks::MAGIC {
+        return Asset::with_decoder(file, blocks::MAGIC, lz4);
+    }
     Asset::with_decoder(file, MAGIC, decode)
 }
 
 fn decode(src: &[u8], out: &mut [u8]) -> Option<()> {
     match src.split_first()? {
-        (&LZ4_PAGE_TAG, bytes) => blocks::decode(bytes, out),
+        (&LZ4_PAGE_TAG, bytes) => lz4(bytes, out),
         (&INDEXED_PAGE_TAG, bytes) => {
             let size = usize::from(u16::from_le_bytes(bytes.get(..2)?.try_into().ok()?));
             if size > BLOCK || size >= out.len() {
                 return None;
             }
             let mut page = vec![0; size];
-            blocks::decode(&bytes[2..], &mut page)?;
+            lz4(&bytes[2..], &mut page)?;
             expand(&page, out)
         }
         _ => None,

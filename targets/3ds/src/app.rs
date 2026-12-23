@@ -205,6 +205,8 @@ pub fn run() -> i32 {
         }
     }
     crate::cooked::register();
+    #[cfg(feature = "indexed-textures")]
+    ember_3ds_texture::indexed::set_lz4_decoder(crate::lz4::decode);
     #[cfg(feature = "net-http")]
     let _sockets = crate::soc::Sockets::start();
     let code = match Renderer::new() {
