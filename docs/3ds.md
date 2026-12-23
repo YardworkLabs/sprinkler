@@ -91,9 +91,13 @@ It starts Azahar from a fresh user directory with a copy of your Azahar config, 
 | `--keys "<T:BUTTON>"` | Press buttons, for example `"8:start 10:a 12:cdown/1.5"`. The game needs a replay build |
 | `--taps "<T:X,Y>"` | Touch the bottom screen at pixel X,Y of the 320x240 screen |
 | `--new-3ds` | Boot as a New 3DS. The default is an Old 3DS |
+| `--console-speed` | Run at about the console's CPU and GPU speed, to judge frame and load times |
+| `--cpu-clock <N>` | Set Azahar's CPU clock to N percent, from 5 to 400. It overrides the clock of `--console-speed` |
 | `--out <dir>` | Choose the output folder. The default is `out/3ds/azahar/<game name>` |
 | `--keep-user` | Keep Azahar's config and SD card in `<out>/user` |
 | `--azahar <path>` | Point at the Azahar app. The default is `$AZAHAR`, else `/Applications/Azahar.app` |
+
+Azahar's default speed does not match a console. It counts no cache misses, so it is faster than an Old 3DS. It ignores the 804 MHz mode, so it is slower than a New 3DS. `--console-speed` sets the CPU clock to 40 % for an Old 3DS and 120 % for a New 3DS, and turns on Azahar's 3DS GPU timings. The percentages are estimates, so confirm timings on a console.
 
 Output in `<out>`:
 

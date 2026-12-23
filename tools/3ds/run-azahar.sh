@@ -6,7 +6,8 @@ root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 usage() {
   cat <<'USAGE'
 tools/3ds/run-azahar.sh [--seconds N] [--shots "T1 T2 ..."] [--keys "T:BUTTON ..."] [--taps "T:X,Y ..."]
-                        [--out dir] [--new-3ds] [--keep-user] [--azahar path] Game.3dsx|Game.cia
+                        [--out dir] [--new-3ds] [--console-speed] [--cpu-clock N] [--keep-user] [--azahar path]
+                        Game.3dsx|Game.cia
 
 Boots the game in Azahar (macOS), as an Old 3DS unless --new-3ds, and runs it for N seconds
 (default 10) after its first frame. Saves both screens at native size at each shot time (whole
@@ -25,6 +26,12 @@ seconds after the first frame, default N/2 and N-1):
              The taps reach the game through Azahar's touch input (a cemuhook UDP touchpad), as a finger
              would. <out>/taps.txt logs each as it lands
 --out        output directory (default out/3ds/azahar/<game name>)
+--console-speed
+             runs the CPU and GPU at about the console's speed: Azahar's CPU clock at 40 % as an Old 3DS and
+             at 120 % with --new-3ds, plus Azahar's 3DS GPU timings. Azahar counts no cache misses and leaves a
+             New 3DS at 268 MHz, so its default is faster than an Old 3DS and slower than a New 3DS. The
+             percentages are estimates. Keys count frames, so they still land
+--cpu-clock  sets Azahar's CPU clock to N percent (5 to 400) instead, for example to match a log from a console
 --keep-user  keep Azahar's user directories (config, sdmc) in <out>/user
 --azahar     Azahar's app or binary (default $AZAHAR, else /Applications/Azahar.app)
 
@@ -43,6 +50,8 @@ keys=""
 taps=""
 out=""
 new3ds=false
+console_speed=false
+cpu_clock=""
 keep_user=0
 azahar="${AZAHAR:-/Applications/Azahar.app}"
 game=""
@@ -54,6 +63,8 @@ while [ $# -gt 0 ]; do
     --taps) taps="${2:?--taps needs a list}"; shift 2 ;;
     --out) out="${2:?--out needs a directory}"; shift 2 ;;
     --new-3ds) new3ds=true; shift ;;
+    --console-speed) console_speed=true; shift ;;
+    --cpu-clock) cpu_clock="${2:?--cpu-clock needs a percentage}"; shift 2 ;;
     --keep-user) keep_user=1; shift ;;
     --azahar) azahar="${2:?--azahar needs a path}"; shift 2 ;;
     -h|--help) usage 0 ;;
@@ -74,6 +85,11 @@ bin="$azahar/Contents/MacOS/azahar"
 [[ "$seconds" =~ ^[0-9]+$ ]] && [ "$seconds" -ge 2 ] || die "--seconds must be a whole number, at least 2"
 [ -n "$shots" ] || shots="$((seconds / 2)) $((seconds - 1))"
 for t in $shots; do [[ "$t" =~ ^[0-9]+$ ]] || die "--shots takes whole seconds, not '$t'"; done
+if [ -n "$cpu_clock" ]; then
+  [[ "$cpu_clock" =~ ^[0-9]+$ ]] && [ "$cpu_clock" -ge 5 ] && [ "$cpu_clock" -le 400 ] || die "--cpu-clock takes 5 to 400"
+elif [ "$console_speed" = true ]; then
+  cpu_clock=40; [ "$new3ds" = true ] && cpu_clock=120
+fi
 name="$(basename "${game%.*}")"
 [ -n "$out" ] || out="$root/out/3ds/azahar/$name"
 mkdir -p "$out"
@@ -139,9 +155,9 @@ if [ -n "$taps" ]; then
 fi
 base_config="$HOME/Library/Application Support/Azahar/config/qt-config.ini"
 [ -f "$base_config" ] || base_config=/dev/null
-python3 - "$base_config" "$run/config/azahar-emu/qt-config.ini" "$new3ds" "$touch_port" <<'PY'
+python3 - "$base_config" "$run/config/azahar-emu/qt-config.ini" "$new3ds" "$touch_port" "$cpu_clock" "$console_speed" <<'PY'
 import sys
-base, dest, new3ds, touch_port = sys.argv[1:]
+base, dest, new3ds, touch_port, cpu_clock, console_speed = sys.argv[1:]
 # Each override also sets key\default=false, or Azahar ignores the value.
 overrides = {
     "System": {"is_new_3ds": new3ds},
@@ -154,6 +170,10 @@ overrides = {
     "Data%20Storage": {"use_custom_storage": "false"},
     "Debugging": {"use_gdbstub": "false"},
 }
+if cpu_clock:
+    overrides["Core"] = {"cpu_clock_percentage": cpu_clock}
+if console_speed == "true":
+    overrides["Renderer"]["simulate_3ds_gpu_timings"] = "true"
 if touch_port:
     # The first input profile reads the touch screen from the touch server when no mouse is down.
     overrides["Controls"] = {
@@ -200,7 +220,8 @@ rm -f "$out"/*s-top.png "$out"/*s-bottom.png "$out"/*s-window.png "$out/azahar.l
 pid="$(cat "$run/pid")"
 start=$SECONDS
 mode=Old; [ "$new3ds" = true ] && mode=New
-echo "==> Azahar ($mode 3DS) pid $pid: $game for ${seconds}s"
+speed=""; [ -n "$cpu_clock" ] && speed=", CPU clock $cpu_clock %"; [ "$console_speed" = true ] && speed="$speed, 3DS GPU timings"
+echo "==> Azahar ($mode 3DS$speed) pid $pid: $game for ${seconds}s"
 
 until "$capture" "$pid" "$run" 2>/dev/null; do
   kill -0 "$pid" 2>/dev/null || die "Azahar exited before the first frame (see $out/azahar.log)"
