@@ -133,6 +133,7 @@ pub struct TextureCache<T> {
     warned_glyphs: bool,
     budget: usize,
     resident: usize,
+    peak: usize,
 }
 
 impl<T> Default for TextureCache<T> {
@@ -146,6 +147,7 @@ impl<T> Default for TextureCache<T> {
             warned_glyphs: false,
             budget: usize::MAX,
             resident: 0,
+            peak: 0,
         }
     }
 }
@@ -153,6 +155,14 @@ impl<T> Default for TextureCache<T> {
 impl<T: Copy> TextureCache<T> {
     pub fn set_budget(&mut self, bytes: usize) {
         self.budget = bytes;
+    }
+
+    pub fn resident(&self) -> (usize, usize) {
+        (self.resident, self.budget)
+    }
+
+    pub fn take_peak(&mut self) -> usize {
+        std::mem::replace(&mut self.peak, self.resident)
     }
 
     pub fn begin_frame<G: Gpu<Texture = T>>(&mut self, gpu: &mut G, assets: &AssetStore) {
@@ -410,6 +420,7 @@ impl<T: Copy> TextureCache<T> {
             }
         })?;
         self.resident += bytes;
+        self.peak = self.peak.max(self.resident);
         Some(texture)
     }
 
@@ -836,6 +847,28 @@ mod tests {
             frame(&mut cache, &mut gpu, &[a, b, c]).len(),
             3,
             "a frame that needs more than the budget goes over"
+        );
+    }
+
+    #[test]
+    fn the_peak_is_the_most_held_since_it_was_last_taken() {
+        let (mut gpu, mut assets, mut cache) = (gpu(8), AssetStore::new(), TextureCache::default());
+        let (a, b) = (image(&mut assets, 4), image(&mut assets, 4));
+        cache.begin_frame(&mut gpu, &assets);
+        cache.get(&mut gpu, &assets, &[], a);
+        cache.get(&mut gpu, &assets, &[], b);
+        cache.end_frame();
+        let Source::Texture(id) = b else {
+            unreachable!()
+        };
+        assets.textures.remove(TextureId(id));
+        next_eviction(&mut cache, &mut gpu, &assets);
+        let (one, _) = cache.resident();
+        assert_eq!(cache.take_peak(), 2 * one);
+        assert_eq!(
+            cache.take_peak(),
+            one,
+            "taking it starts again from what is held"
         );
     }
 

@@ -105,6 +105,8 @@ Output in `<out>`:
 - `debug.txt` with the game's debug log lines.
 - `azahar.log` with Azahar's whole log.
 
+Every 600 frames the game log reports the memory held by image textures and its peak, and the budget when one is set. It also reports update, draw and GPU times and the frames that miss a refresh. A frame that takes at least three refreshes, and three times the recent pace, gets its own `hitch:` line. Time suspended in the HOME menu does not count.
+
 On hardware, audio needs the DSP firmware at `sdmc:/3ds/dspfirm.cdc`. Saves go under `sdmc:/3ds`, and assets are read from `romfs:/`.
 
 ## Read assets from a script

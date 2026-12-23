@@ -204,6 +204,19 @@ impl Renderer {
         })
     }
 
+    pub fn log_textures(&mut self) {
+        let ((resident, budget), peak) = (self.cache.resident(), self.cache.take_peak());
+        let budget = match budget {
+            usize::MAX => String::new(),
+            bytes => format!(", budget {} KiB", bytes >> 10),
+        };
+        log::info!(
+            "textures: {} KiB in use, peak {} KiB{budget}",
+            resident >> 10,
+            peak >> 10
+        );
+    }
+
     pub fn render(&mut self, engine: &mut Engine) {
         let target = Vec2::new(crate::WINDOW_WIDTH as f32, crate::WINDOW_HEIGHT as f32);
         let mut frame = std::mem::take(&mut self.frame);

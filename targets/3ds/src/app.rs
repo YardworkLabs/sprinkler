@@ -22,48 +22,89 @@ struct Horizon {
     hid: Hid,
     #[cfg(feature = "replay")]
     replay: Replay,
-    draws: DrawTimes,
+    timings: FrameTimes,
+    started: Instant,
+    last_frame: Option<u64>,
 }
+
+fn ms(duration: Duration) -> f32 {
+    duration.as_secs_f32() * 1000.0
+}
+
+const VSYNC_MS: f32 = 16.71;
+const HITCH: f32 = 3.0;
 
 #[derive(Default)]
-struct DrawTimes {
+struct FrameTimes {
     frames: u32,
-    cpu: Duration,
-    slowest: Duration,
-    gpu_ms: f32,
+    update: f32,
+    update_max: f32,
+    draw: f32,
+    draw_max: f32,
+    gpu: f32,
     second_frames: u32,
-    second: Duration,
+    second: f32,
+    over: [u32; 3],
+    last: [f32; 4],
+    pace: f32,
 }
 
-impl DrawTimes {
-    fn add(&mut self, cpu: Duration, second: Option<Duration>) {
+impl FrameTimes {
+    fn add(&mut self, update: f32, draw: f32, wait: f32, second: Option<f32>) {
         // SAFETY: a plain citro3d query about the last frame the GPU finished.
-        let gpu_ms = unsafe { sys::C3D_GetDrawingTime() };
+        let gpu = unsafe { sys::C3D_GetDrawingTime() };
         self.frames += 1;
-        self.cpu += cpu;
-        self.slowest = self.slowest.max(cpu);
-        self.gpu_ms += gpu_ms;
+        self.update += update;
+        self.update_max = self.update_max.max(update);
+        self.draw += draw;
+        self.draw_max = self.draw_max.max(draw);
+        self.gpu += gpu;
         if let Some(second) = second {
             self.second_frames += 1;
             self.second += second;
         }
+        self.last = [update, draw, wait, gpu];
     }
 
-    fn flush(&mut self) {
+    fn interval(&mut self, frame: u64, ms: f32) {
+        let vsyncs = (ms / VSYNC_MS).round();
+        for (over, n) in self.over.iter_mut().zip(2..) {
+            *over += u32::from(vsyncs >= n as f32);
+        }
+        let pace = if self.pace > 0.0 { self.pace } else { VSYNC_MS };
+        if vsyncs >= HITCH && ms >= HITCH * pace {
+            let [update, draw, wait, gpu] = std::mem::take(&mut self.last);
+            log::info!(
+                "hitch: frame {frame} took {ms:.1} ms: update {update:.1}, draw {draw:.1}, wait {wait:.1}, gpu {gpu:.1}"
+            );
+        }
+        self.pace = pace + (ms.min(HITCH * pace) - pace) / 8.0;
+    }
+
+    fn report(&mut self) {
         if self.frames == 0 {
             return;
         }
-        let ms = |d: Duration| d.as_secs_f64() * 1000.0;
-        let frames = self.frames;
+        let n = self.frames as f32;
         log::info!(
-            "draw time: mean {:.2} ms, max {:.2} ms, gpu {:.2} ms over {frames} frames; touch screen drawn in {} at {:.2} ms",
-            ms(self.cpu / frames),
-            ms(self.slowest),
-            self.gpu_ms / frames as f32,
+            "frame: update {:.2} ms (max {:.2}), draw {:.2} ms (max {:.2}), gpu {:.2} ms, over {} frames; touch screen drawn in {} at {:.2} ms; {} frames over one vsync, {} over two, {} over three",
+            self.update / n,
+            self.update_max,
+            self.draw / n,
+            self.draw_max,
+            self.gpu / n,
+            self.frames,
             self.second_frames,
-            ms(self.second / self.second_frames.max(1))
+            self.second / self.second_frames.max(1) as f32,
+            self.over[0],
+            self.over[1],
+            self.over[2]
         );
-        *self = Self::default();
+        *self = Self {
+            pace: self.pace,
+            last: self.last,
+            ..Self::default()
+        };
     }
 }
 
@@ -117,11 +158,19 @@ impl Host for Horizon {
     }
 
     fn running(&mut self) -> bool {
+        let start = Instant::now();
         // SAFETY: plain libctru calls on the main thread.
-        unsafe { sys::e3ds_main_loop() != 0 }
+        let running = unsafe { sys::e3ds_main_loop() != 0 };
+        self.started += start.elapsed();
+        running
     }
 
     fn poll(&mut self, push: &mut dyn FnMut(Event)) {
+        let start = Instant::now();
+        if let Some(frame) = self.last_frame {
+            self.timings.interval(frame, ms(start - self.started));
+        }
+        self.started = start;
         let mut raw = sys::Input::default();
         // SAFETY: a plain libctru call on the main thread; `raw` outlives the call.
         unsafe { sys::e3ds_input(&mut raw) };
@@ -138,14 +187,17 @@ impl Host for Horizon {
     fn render(&mut self, engine: &mut Engine, frame: &FrameInfo) -> GameResult {
         let started = Instant::now();
         self.renderer.render(engine);
-        if frame.index > 0 {
-            self.draws.add(
-                started.elapsed().saturating_sub(self.renderer.frame_wait),
-                self.renderer.second_time,
-            );
-        }
+        let wait = self.renderer.frame_wait;
+        self.timings.add(
+            ms(started - self.started),
+            ms(started.elapsed().saturating_sub(wait)),
+            ms(wait),
+            self.renderer.second_time.map(ms),
+        );
+        self.last_frame = Some(frame.index);
         if (frame.index + 1).is_multiple_of(TIMING_EVERY) {
-            self.draws.flush();
+            self.timings.report();
+            self.renderer.log_textures();
             if let Some(memory) = self.memory() {
                 log::info!("memory: {memory}");
             }
@@ -217,12 +269,14 @@ pub fn run() -> i32 {
                 hid: Hid::default(),
                 #[cfg(feature = "replay")]
                 replay: Replay::load(),
-                draws: DrawTimes::default(),
+                timings: FrameTimes::default(),
+                started: Instant::now(),
+                last_frame: None,
             };
             let exit = ember_host::run(&mut horizon, || {
                 Ok(ScriptModule::load_linked(ember_script::linked_exports())?)
             });
-            horizon.draws.flush();
+            horizon.timings.report();
             exit.code()
         }
         None => {
