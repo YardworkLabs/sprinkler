@@ -1,0 +1,21 @@
+# An example Sync schema. Types stand in the order the C# generator registers them: entities, then
+# messages, each sorted by wire name. Field names are the lowerCamelCase wire names. The probe sorts
+# them by bytes, as the generator does.
+#
+#   entity NAME [relevance=everyone|owner|nearby|N] [radius=F] [flags=N] [transferable] [despawn]
+#   message NAME command|event [rate=F] [burst=N]
+#   field NAME KIND [max=N] [owner] [position] [mustown]
+#
+# KIND: bool u8 i8 u16 i16 u32 i32 u64 i64 f32 f64 vec2 vec3 vec4 quat netid peer string bytes.
+# A float may be written bits:0x3f800000 to give its exact bits. Enums are their underlying kind.
+
+entity player relevance=everyone despawn
+field name string max=16
+field ready bool
+field hand bytes max=256 owner
+
+message chat command rate=5 burst=5
+field text string max=64
+
+message notice event
+field code u8

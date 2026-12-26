@@ -1,0 +1,39 @@
+[package]
+name = "ember-nds-net"
+description = "Ember Sync networking for the Nintendo DS host: ember-sync's client without std, a polled ws:// client over dswifi sockets, and the sync and instances module slots as C functions"
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+publish = false
+
+[lib]
+# staticlib for the DS host; rlib for the PC harness in examples/.
+crate-type = ["staticlib", "rlib"]
+
+[features]
+default = ["resolver"]
+# Resolve host names with dswifi's gethostbyname. IPv4 literals never call it.
+resolver = []
+# Build for a PC: std::net sockets, the std allocator and panics (examples/probe.rs).
+host = []
+
+[dependencies]
+ember-sync = { path = "../../engine/crates/ember-sync", default-features = false, features = ["instances"] }
+
+[[example]]
+name = "probe"
+required-features = ["host"]
+
+[profile.dev]
+panic = "abort"
+
+[profile.release]
+opt-level = "z"
+lto = true
+codegen-units = 1
+panic = "abort"
+debug = false
+
+# Its own workspace: the DS build needs its own profile and lock file, separate from the
+# root workspace.
+[workspace]
