@@ -16,10 +16,11 @@ Rust 2024 Cargo workspace. Sprinkler holds the unofficial console targets of the
 | `crates/ember-quad2d`, `crates/ember-mesh3d` | The 2D and 3D draw lists for shells without wgpu. |
 | `crates/ember-3ds-texture` | The 3DS texture format and cooker. |
 | `crates/ember-wasm2c`, `crates/ember-wasm2c-gen` | Wii U script imports and their generator. |
+| `tools/nds`, `crates/ember-nds-net` | The experimental DS host in C and its network client. The crate is its own workspace with its own `Cargo.lock`. |
 | `engine/` | Pinned engine submodule. Read-only here. |
 | `docs/` | Human docs. [`docs/README.md`](docs/README.md) is the index. |
 
-Console names for scopes: `3ds`, `psp`, `vita`, `wii`, `gamecube`, `wiiu`, `switch`.
+Console names for scopes: `3ds`, `psp`, `vita`, `wii`, `gamecube`, `wiiu`, `switch`, `nds`.
 
 ## Workflow
 
@@ -42,7 +43,7 @@ chore(engine): bump the engine pin
 ```
 
 - Types: `feat`, `fix`, `perf`, `refactor`, `test`, `docs`, `ci`, `chore`.
-- Scope is a console name or a crate name: `3ds`, `psp`, `vita`, `wii`, `gamecube`, `wiiu`, `switch`, `target-console`, `host`, `quad2d`, `mesh3d`, `wasm2c`, `engine`. Cross-cutting commits may omit it.
+- Scope is a console name or a crate name: `3ds`, `psp`, `vita`, `wii`, `gamecube`, `wiiu`, `switch`, `nds`, `target-console`, `host`, `quad2d`, `mesh3d`, `wasm2c`, `engine`. Cross-cutting commits may omit it.
 - Start with a lowercase verb. Describe the change itself.
 
 ## Checks before you push
@@ -74,6 +75,14 @@ Then run test and clippy for each shell with its features:
 ```sh
 cargo test --locked -p ember-3ds --features render3d,box3d,replay
 cargo clippy --locked -p ember-3ds --all-targets --features render3d,box3d,replay -- -D warnings
+```
+
+When you change `crates/ember-nds-net`, also run:
+
+```sh
+cargo fmt --check --manifest-path crates/ember-nds-net/Cargo.toml
+cargo test --manifest-path crates/ember-nds-net/Cargo.toml --locked --features host
+cargo clippy --manifest-path crates/ember-nds-net/Cargo.toml --locked --all-targets --features host -- -D warnings
 ```
 
 When you change shader sources, also run:

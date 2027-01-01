@@ -8,10 +8,11 @@ usage() {
 Builds a console shell for its console the way tools/<console>/build-*.sh does, without a game: once with no
 features and once with the features its code switches on, in release at opt-level s without LTO.
 
-  tools/ci/console.sh 3ds|psp|vita|switch|wii|gamecube|wiiu
+  tools/ci/console.sh 3ds|psp|vita|switch|wii|gamecube|wiiu|nds
 
 The 3DS, PSP, Vita and Switch link the game's C# script into the executable, so they build the library against an
-empty script archive. The Wii, GameCube and Wii U link without a script: they build the ELF and convert it.
+empty script archive. The Wii, GameCube and Wii U link without a script: they build the ELF and convert it. The DS has
+no shell: it builds the host's test ROM in every scene mode and frame rate, without networking.
 Needs what the console's build script needs (DEVKITPRO, VITASDK, or PSPDEV and PSP_O32) and the tools/consoles.sh
 nightly with rust-src.
 USAGE
@@ -19,7 +20,7 @@ USAGE
 }
 
 case "${1:-}" in
-  3ds | psp | vita | switch | wii | gamecube | wiiu) console="$1" ;;
+  3ds | psp | vita | switch | wii | gamecube | wiiu | nds) console="$1" ;;
   -h | --help) usage 0 ;;
   *) usage 2 ;;
 esac
@@ -63,7 +64,7 @@ case "$console" in
     if cmp -s "$spec.new" "$spec"; then rm "$spec.new"; else mv "$spec.new" "$spec"; fi
     export CC_armv6k_nintendo_3ds="$DEVKITARM/bin/arm-none-eabi-gcc" AR_armv6k_nintendo_3ds="$DEVKITARM/bin/arm-none-eabi-ar"
     export CFLAGS_armv6k_nintendo_3ds="-march=armv6k -mtune=mpcore -mfloat-abi=hard -mtp=soft -mword-relocations -D__3DS__ -Wno-incompatible-pointer-types"
-    EMBER_LINKED_SCRIPT="$script" build render3d,box3d,replay,net,indexed-textures,animation-lz4 \
+    EMBER_LINKED_SCRIPT="$script" build render3d,box3d,replay,net,sync,groups,parties,realm,indexed-textures,animation-lz4 \
       -p ember-3ds --lib --target "$spec" -Zjson-target-spec -Zbuild-std=std,panic_abort
     ;;
   psp)
@@ -135,5 +136,16 @@ case "$console" in
       -p ember-wiiu --bin ember-wiiu --target "$root/tools/wiiu/ppc-wiiu.json" -Zjson-target-spec -Zbuild-std=std,panic_abort
     "$root/tools/wiiu/rpx.sh" "$target_dir/ppc-wiiu/release/ember-wiiu.elf" "$work/ember-wiiu.rpx"
     step "$work/ember-wiiu.rpx"
+    ;;
+  nds)
+    : "${DEVKITPRO:?set DEVKITPRO to the devkitPro folder with devkitARM, libnds and calico}"
+    python3 -c 'import PIL' 2>/dev/null || die "no Pillow for python3 (install python3-pil or pip install pillow)"
+    export PATH="$DEVKITPRO/tools/bin:$PATH"
+    for scene in 0 1 software direct; do
+      for half_rate in 0 1; do
+        step "tools/nds/build.sh --test with NDS_SCENE=$scene NDS_HALF_RATE=$half_rate"
+        NDS_SCENE="$scene" NDS_HALF_RATE="$half_rate" "$root/tools/nds/build.sh" "$work/$scene-$half_rate" --test
+      done
+    done
     ;;
 esac

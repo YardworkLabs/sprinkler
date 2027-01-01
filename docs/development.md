@@ -22,11 +22,13 @@ This page is for contributors who change Sprinkler. It covers the repository lay
 | `crates/ember-3ds-texture` | The 3DS texture format and the `ember-3ds-cook` tool |
 | `crates/ember-wasm2c` | The engine side of a script compiled to C by wasm2c, for the Wii U |
 | `crates/ember-wasm2c-gen` | The generator for the wasm2c imports |
+| `tools/nds/` | The experimental DS host in C, its asset cooker, and its test ROM. See [Nintendo DS](nds.md) |
+| `crates/ember-nds-net` | The DS network client. See [Nintendo DS networking](nds-network.md) |
 | `engine/` | The pinned engine submodule. Never edit it here |
 | `twine-gen.toml` | The configuration of the generator |
 | `docs/` | These pages |
 
-The workspace lists the console shells and `crates/*` as members and excludes `engine/`.
+The workspace lists the console shells and `crates/*` as members. It excludes `engine/` and `crates/ember-nds-net`, which is its own workspace with its own `Cargo.lock`.
 
 ## Host checks
 
@@ -59,7 +61,15 @@ cargo test --locked -p ember-3ds --features render3d,box3d,replay
 cargo clippy --locked -p ember-3ds --all-targets --features render3d,box3d,replay -- -D warnings
 ```
 
-Repeat both commands for each row. When a change touches shader sources, also run:
+Repeat both commands for each row. The workspace commands skip the DS network client, so check it on its own:
+
+```sh
+cargo fmt --check --manifest-path crates/ember-nds-net/Cargo.toml
+cargo test --manifest-path crates/ember-nds-net/Cargo.toml --locked --features host
+cargo clippy --manifest-path crates/ember-nds-net/Cargo.toml --locked --all-targets --features host -- -D warnings
+```
+
+When a change touches shader sources, also run:
 
 ```sh
 tools/vita/shaders.sh --check
@@ -85,10 +95,11 @@ To bump the pin:
    git add engine
    ```
 
-2. Build once without `--locked` so `Cargo.lock` follows the engine's dependencies, and commit the lock file with the pin:
+2. Build once without `--locked` so both lock files follow the engine's dependencies, and commit them with the pin:
 
    ```sh
    cargo build --workspace --all-targets
+   cargo check --manifest-path crates/ember-nds-net/Cargo.toml --features host
    ```
 
 3. Check the wasm2c imports. When the check fails, regenerate them and commit the result:
@@ -136,30 +147,33 @@ The workflow `CI` is `.github/workflows/ci.yml`. It runs on pull requests to `ma
 | Job | Runs |
 |---|---|
 | `PR title` | Checks the pull request title is a Conventional Commit |
-| `Cargo fmt` | `cargo fmt --check`, or `rustfmt --check` over the same files for a pull request from a fork |
+| `Cargo fmt` | `cargo fmt --check` for the workspace and the DS network client, or `rustfmt --check` over the same files for a pull request from a fork |
 | `Shaders` | `tools/vita/shaders.sh --check` and `tools/wiiu/shaders.sh --check` |
 | `Cargo check` | `cargo check --workspace --all-targets` |
-| `Cargo test` | `cargo test --workspace`, each shell's tests with its features, and the wasm2c import check |
-| `Cargo clippy` | `cargo clippy --workspace --all-targets -D warnings` and each shell with its features |
+| `Cargo test` | `cargo test --workspace`, each shell's tests with its features, the DS network client's tests, and the wasm2c import check |
+| `Cargo clippy` | `cargo clippy --workspace --all-targets -D warnings`, each shell with its features, and the DS network client |
 | `Console (3DS)`, `Console (PSP)`, `Console (Vita)`, `Console (Switch)`, `Console (Wii)`, `Console (GameCube)`, `Console (Wii U)` | A shell build in the console's SDK image |
+| `Console (DS)` | The DS host and its test ROM in the devkitARM image |
 
 Host jobs use Rust 1.100.1. Console jobs use the nightly from `tools/consoles.sh`.
 
-Every console job builds the shell twice in release, once with no features and once with the features below. The 3DS, PSP, Vita, and Switch build the library against a stand-in script archive. The Wii, GameCube, and Wii U link the full ELF and convert it.
+Every console job except `Console (DS)` builds the shell twice in release, once with no features and once with the features below. The 3DS, PSP, Vita, and Switch build the library against a stand-in script archive. The Wii, GameCube, and Wii U link the full ELF and convert it.
 
 | Console | Features of the second build |
 |---|---|
-| 3DS | `render3d,box3d,replay,net,indexed-textures,animation-lz4` |
+| 3DS | `render3d,box3d,replay,net,sync,groups,parties,realm,indexed-textures,animation-lz4` |
 | PSP | `render3d,box3d` |
 | Vita | `render3d,box3d` |
 | Switch | `linked,box3d,net` |
 | Wii, GameCube | `render3d,box3d` |
 | Wii U | `render3d,box3d` |
 
+`Console (DS)` builds the test ROM once for each `NDS_SCENE` mode at both frame rates, with `NDS_NET=0`. It does not run the ROM. Open it in an emulator as [Nintendo DS](nds.md) describes.
+
 Run one console job locally with the console's SDK installed:
 
 ```sh
-tools/ci/console.sh 3ds|psp|vita|switch|wii|gamecube|wiiu
+tools/ci/console.sh 3ds|psp|vita|switch|wii|gamecube|wiiu|nds
 ```
 
 It needs what the console's build script needs (`DEVKITPRO`, `VITASDK`, or `PSPDEV` and `PSP_O32`) and the nightly with `rust-src`.
