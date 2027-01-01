@@ -3,30 +3,29 @@ set -euo pipefail
 : "${DEVKITPRO:?set DEVKITPRO}"
 export PATH="$DEVKITPRO/devkitARM/bin:$PATH"
 source_dir=$(cd "$(dirname "$0")" && pwd)
+. "$source_dir/../consoles.sh"
 mkdir -p "${1:?pass an output directory}"
 cd "$1"
 fail() { echo "build.sh: $*" >&2; exit 1; }
 
+prefer_devkitarm_symbols() {
+    arm-none-eabi-nm -jg --defined-only "$(arm-none-eabi-gcc -print-file-name=libc.a)" "$(arm-none-eabi-gcc -print-libgcc-file-name)" |
+        grep -v ':$' | sort -u > devkitarm-symbols.txt
+    arm-none-eabi-objcopy --localize-symbols=devkitarm-symbols.txt "$1"
+}
+
 build_net() {
-    local crate toolchain=${NDS_RUST_TOOLCHAIN:-nightly} target=armv5te-none-eabi sysroot targets
+    local crate target=armv5te-none-eabi
     local features=(--no-default-features)
     crate=$(cd "$source_dir/../../crates/ember-nds-net" && pwd)
     if [[ ${NDS_NET_RESOLVER:-0} == 1 ]]; then features=(); fi
-    command -v rustup >/dev/null ||
-        fail "NDS_NET=1 needs rustup and cargo on PATH (https://rustup.rs); build with NDS_NET=0 to leave networking out"
-    command -v cargo >/dev/null || fail "NDS_NET=1 needs cargo on PATH"
-    rustup run "$toolchain" rustc --version >/dev/null 2>&1 ||
-        fail "the Rust toolchain '$toolchain' is not installed: rustup toolchain install $toolchain --component rust-src (or set NDS_RUST_TOOLCHAIN)"
-    targets=$(rustup run "$toolchain" rustc --print target-list | tr -d '\r')
-    grep -qx "$target" <<<"$targets" ||
-        fail "rustc '$toolchain' does not know the $target target; set NDS_RUST_TOOLCHAIN to a newer nightly"
-    sysroot=$(rustup run "$toolchain" rustc --print sysroot | tr -d '\r')
-    if command -v cygpath >/dev/null; then sysroot=$(cygpath -u "$sysroot"); fi
-    [[ -d "$sysroot/lib/rustlib/src/rust/library/core" ]] ||
-        fail "the toolchain '$toolchain' lacks rust-src, which -Z build-std needs: rustup component add rust-src --toolchain $toolchain"
-    (cd "$crate" && cargo "+$toolchain" build -Z build-std=core,alloc --target "$target" --release ${features[@]+"${features[@]}"}) ||
+    grep -q '^std = ' "$source_dir/../../engine/crates/ember-sync/Cargo.toml" ||
+        fail "NDS_NET=1 needs an engine whose ember-sync builds without std, and engine/ has none; build with NDS_NET=0"
+    console_require_nightly
+    (cd "$crate" && cargo "+$console_nightly" build --locked -Z build-std=core,alloc --target "$target" --release ${features[@]+"${features[@]}"}) ||
         fail "the Rust build in $crate failed (see the cargo output above)"
     cp "${CARGO_TARGET_DIR:-$crate/target}/$target/release/libember_nds_net.a" libember_nds_net.a
+    prefer_devkitarm_symbols libember_nds_net.a
     net_include=$crate
 }
 

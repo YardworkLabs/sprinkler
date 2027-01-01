@@ -1,24 +1,12 @@
-//! TCP sockets. On the DS these are dswifi 2.1's BSD functions (declared with the exact
-//! signatures of `libnds/include/sys/socket.h`, `sys/ioctl.h` and `netdb.h`); with the `host`
-//! feature they are `std::net`, so the same WebSocket code runs on a PC.
-//!
-//! The DS host owns the radio: `link` asks it for the network link before a socket is opened
-//! and while one is open (`ember_nds_net_link` in `ember_nds_net.h`). On a PC the link is up.
-
 use alloc::format;
 use alloc::string::String;
-use core::cell::UnsafeCell;
 
-/// The state of the host's network link.
 pub enum Link {
     Ready,
-    /// The host is still bringing the link up; ask again next frame.
     Pending,
-    /// The link could not be brought up or was lost. The text names the cause.
     Failed(String),
 }
 
-/// `ember_nds_net_link` results. Keep in step with `EMBER_NDS_NET_LINK_*` in `ember_nds_net.h`.
 pub fn link_from_code(code: i32) -> Link {
     match code {
         0 => Link::Ready,
@@ -39,27 +27,6 @@ pub fn link_from_code(code: i32) -> Link {
     }
 }
 
-/// Socket failures since start and the errno of the latest, for the host's diagnostics.
-struct Stats(UnsafeCell<(u32, i32)>);
-
-// SAFETY: the DS host and the harness call this crate from one thread only.
-unsafe impl Sync for Stats {}
-
-static STATS: Stats = Stats(UnsafeCell::new((0, 0)));
-
-pub fn note_error(errno: i32) {
-    // SAFETY: single-threaded, non-reentrant use (see `Stats`).
-    let stats = unsafe { &mut *STATS.0.get() };
-    stats.0 = stats.0.wrapping_add(1);
-    stats.1 = errno;
-}
-
-pub fn errors() -> (u32, i32) {
-    // SAFETY: single-threaded, non-reentrant use (see `Stats`).
-    unsafe { *STATS.0.get() }
-}
-
-/// The outcome of a non-blocking call.
 pub enum Io {
     Done(usize),
     Again,
@@ -73,7 +40,6 @@ pub enum Progress {
     Failed(String),
 }
 
-/// A dotted IPv4 literal such as `192.168.1.20`, without any resolver call.
 pub fn parse_ipv4(host: &str) -> Option<[u8; 4]> {
     let mut out = [0u8; 4];
     let mut parts = host.split('.');
@@ -95,10 +61,32 @@ pub use host::*;
 
 #[cfg(not(feature = "host"))]
 mod ds {
-    use super::{Io, Link, Progress, link_from_code, note_error, parse_ipv4};
+    use super::{Io, Link, Progress, link_from_code, parse_ipv4};
     use alloc::format;
     use alloc::string::String;
-    use core::ffi::{c_char, c_int, c_void};
+    use core::cell::UnsafeCell;
+    #[cfg(feature = "resolver")]
+    use core::ffi::c_char;
+    use core::ffi::{c_int, c_void};
+
+    struct Stats(UnsafeCell<(u32, i32)>);
+
+    // SAFETY: the DS host calls this crate from one thread only.
+    unsafe impl Sync for Stats {}
+
+    static STATS: Stats = Stats(UnsafeCell::new((0, 0)));
+
+    fn note_error(errno: i32) {
+        // SAFETY: single-threaded, non-reentrant use (see `Stats`).
+        let stats = unsafe { &mut *STATS.0.get() };
+        stats.0 = stats.0.wrapping_add(1);
+        stats.1 = errno;
+    }
+
+    pub fn errors() -> (u32, i32) {
+        // SAFETY: single-threaded, non-reentrant use (see `Stats`).
+        unsafe { *STATS.0.get() }
+    }
 
     const AF_INET: u8 = 2;
     const SOCK_STREAM: c_int = 1;
@@ -110,8 +98,6 @@ mod ds {
     const EALREADY: c_int = 120;
     const EISCONN: c_int = 127;
 
-    /// `struct sockaddr_in` of dswifi 2.1: `sa_family_t` is newlib's `uint8_t`, so the port
-    /// starts at offset 2 after one byte of padding, and the struct is 16 bytes.
     #[repr(C)]
     struct SockAddrIn {
         sin_family: u8,
@@ -140,15 +126,19 @@ mod ds {
         fn ioctl(fd: c_int, request: c_int, ...) -> c_int;
         #[cfg(feature = "resolver")]
         fn gethostbyname(name: *const c_char) -> *mut HostEnt;
-        /// newlib's `errno` (`#define errno (*__errno())`; devkitARM does not use TLS errno).
         fn __errno() -> *mut c_int;
-        /// Provided by the host: requests the network link and reports its state.
-        fn ember_nds_net_link() -> i32;
+        fn ember_nds_net_link(join: u32) -> i32;
+        fn ember_nds_net_millis() -> u32;
     }
 
-    pub fn link() -> Link {
+    pub fn link(join: bool) -> Link {
         // SAFETY: a plain host call; it never calls back into this crate.
-        link_from_code(unsafe { ember_nds_net_link() })
+        link_from_code(unsafe { ember_nds_net_link(u32::from(join)) })
+    }
+
+    pub fn millis() -> u32 {
+        // SAFETY: a plain host call; it never calls back into this crate.
+        unsafe { ember_nds_net_millis() }
     }
 
     fn errno() -> c_int {
@@ -231,8 +221,6 @@ mod ds {
             }
         }
 
-        /// A non-blocking connect reports EINPROGRESS; calling it again reports EALREADY while
-        /// the handshake runs, EISCONN (or success) once it is done, or the failure.
         fn attempt(&self) -> Progress {
             // SAFETY: `addr` is a valid sockaddr_in for the whole call.
             let r = unsafe {
@@ -298,19 +286,52 @@ mod ds {
 
 #[cfg(feature = "host")]
 mod host {
-    use super::{Io, Link, Progress, link_from_code, note_error, parse_ipv4};
+    use super::{Io, Link, Progress, link_from_code, parse_ipv4};
     use std::cell::Cell;
     use std::io::{ErrorKind, Read, Write};
     use std::net::{SocketAddr, TcpStream, ToSocketAddrs};
-    use std::time::Duration;
+    use std::sync::LazyLock;
+    use std::time::{Duration, Instant};
+
+    static START: LazyLock<Instant> = LazyLock::new(Instant::now);
 
     thread_local! {
         static LINK: Cell<i32> = const { Cell::new(0) };
+        static SKIPPED: Cell<u32> = const { Cell::new(0) };
+        static STATS: Cell<(u32, i32)> = const { Cell::new((0, 0)) };
+        static STALL_CONNECT: Cell<bool> = const { Cell::new(false) };
     }
 
-    /// A PC is always online. Tests set an `ember_nds_net_link` code to act like a DS host.
-    pub fn link() -> Link {
+    fn note_error(errno: i32) {
+        STATS.with(|s| s.set((s.get().0.wrapping_add(1), errno)));
+    }
+
+    pub fn errors() -> (u32, i32) {
+        STATS.with(Cell::get)
+    }
+
+    pub fn stall_connect(stall: bool) {
+        STALL_CONNECT.with(|s| s.set(stall));
+    }
+
+    fn connect_progress() -> Progress {
+        if STALL_CONNECT.with(Cell::get) {
+            Progress::Pending
+        } else {
+            Progress::Connected
+        }
+    }
+
+    pub fn link(_join: bool) -> Link {
         link_from_code(LINK.with(Cell::get))
+    }
+
+    pub fn millis() -> u32 {
+        (START.elapsed().as_millis() as u32).wrapping_add(SKIPPED.with(Cell::get))
+    }
+
+    pub fn skip_millis(ms: u32) {
+        SKIPPED.with(|s| s.set(s.get().wrapping_add(ms)));
     }
 
     pub fn set_link_code(code: i32) {
@@ -343,8 +364,6 @@ mod host {
     }
 
     impl Socket {
-        /// The PC harness connects synchronously (10 s at most, like the engine); everything
-        /// after the connect is non-blocking, as on the DS.
         pub fn connect(addr: [u8; 4], port: u16) -> Result<(Socket, Progress), String> {
             let target = SocketAddr::from((addr, port));
             let stream = TcpStream::connect_timeout(&target, Duration::from_secs(10))
@@ -353,11 +372,11 @@ mod host {
                 .set_nonblocking(true)
                 .map_err(|e| failed("set_nonblocking", &e))?;
             let _ = stream.set_nodelay(true);
-            Ok((Socket { stream }, Progress::Connected))
+            Ok((Socket { stream }, connect_progress()))
         }
 
         pub fn poll_connect(&mut self) -> Progress {
-            Progress::Connected
+            connect_progress()
         }
 
         pub fn send(&mut self, data: &[u8]) -> Io {
@@ -380,6 +399,28 @@ mod host {
                 }
                 Err(e) => Io::Failed(failed("recv", &e)),
             }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::parse_ipv4;
+
+    #[test]
+    fn ipv4_literals() {
+        assert_eq!(parse_ipv4("192.168.1.20"), Some([192, 168, 1, 20]));
+        assert_eq!(parse_ipv4("0.0.0.255"), Some([0, 0, 0, 255]));
+        for name in [
+            "",
+            "1.2.3",
+            "1.2.3.4.5",
+            "1.2.3.256",
+            "1..2.3",
+            "1.2.3.+4",
+            "host",
+        ] {
+            assert_eq!(parse_ipv4(name), None, "{name}");
         }
     }
 }

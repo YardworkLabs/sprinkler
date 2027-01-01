@@ -365,7 +365,7 @@ int package_smoke_run(void) {
     if (AddDevice(&alias)<0) return 23;
     origin=tickGetCount();
     ember_phase=1;
-    if (ember_script_abi_version()!=18) return 10;
+    if (ember_script_abi_version()!=20) return 10;
     ember_phase=2;
     int rc=ember_script_init(api);
     ember_init_ticks=tickGetCount()-origin;
@@ -452,9 +452,6 @@ int package_smoke_run(void) {
         ember_phase=4;
     }
     irqClear(IRQ_VBLANK);
-#ifdef NDS_NET
-    net_shutdown();
-#endif
     ember_phase=5;
     if (exit_code && video) {
         consoleDemoInit();
@@ -462,5 +459,8 @@ int package_smoke_run(void) {
         printf("Script exit %d\n%s\n",exit_code,(const char *)ember_first_error);
     }
     ember_script_shutdown();
+#ifdef NDS_NET
+    net_shutdown();
+#endif
     return exit_code ? exit_code : 100;
 }

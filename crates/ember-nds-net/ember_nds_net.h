@@ -4,6 +4,7 @@
 
 typedef struct { uint32_t kind, flags, max_len, reserved; } NetSyncField;
 typedef struct { uint32_t port, max_peers, max_per_address, tick_rate; } NetSyncServeOptions;
+typedef struct { float round_trip, jitter, age; } NetSyncLatency;
 typedef struct { uint32_t low, high; } NetInstanceId;
 typedef struct { uint32_t generation, route, instance_low, instance_high, stage, layout, content_version, spawn, buffered_bytes; } NetInstanceSceneInfo;
 typedef struct { uint32_t kind, peer, other_low, other_high, identity_low, identity_high, reason, bytes, despawns; } NetInstanceCall;
@@ -35,6 +36,14 @@ void Sync_TransportClosed(uint32_t link, uint32_t reason);
 uint32_t Sync_TransportPoll(uint8_t *records, uint32_t records_count);
 uint32_t Sync_TransportNeed(void);
 uint64_t Sync_TransportIdentity(uint32_t peer);
+int32_t Sync_PeerLatency(uint32_t peer, NetSyncLatency *latency);
+int32_t Sync_Probes(uint32_t interval_ms, uint32_t timeout_ms);
+int32_t Sync_Predict(uint32_t entity, uint32_t enabled);
+uint32_t Sync_PushInput(uint32_t entity, const uint8_t *input, uint32_t input_count);
+uint32_t Sync_Inputs(uint32_t entity, uint8_t *records, uint32_t records_count);
+int32_t Sync_PublishState(uint32_t entity, uint32_t processed, const uint8_t *state, uint32_t state_count);
+uint32_t Sync_TakeCorrection(uint32_t entity, uint8_t *record, uint32_t record_count);
+int32_t Sync_InputBurst(uint32_t entity, uint32_t burst);
 
 int32_t Instances_Enable(void);
 int32_t Instances_GetCurrent(NetInstanceId *id);
@@ -54,7 +63,6 @@ int32_t Instances_InstallScene(uint32_t generation, uint32_t content_version);
 int32_t Instances_ReadyScene(uint32_t generation);
 int32_t Instances_FailScene(uint32_t generation);
 
-void ember_nds_net_pump(void);
 void ember_nds_net_seed(uint32_t low, uint32_t high);
 uint32_t ember_nds_net_socket_errors(int32_t *last_errno);
 __attribute__((noreturn)) void ember_nds_net_panic(const uint8_t *msg, size_t len);
@@ -67,4 +75,5 @@ __attribute__((noreturn)) void ember_nds_net_panic(const uint8_t *msg, size_t le
 #define EMBER_NDS_NET_LINK_NO_ADDRESS  (-4)
 #define EMBER_NDS_NET_LINK_RADIO       (-5)
 #define EMBER_NDS_NET_LINK_LOST        (-6)
-int32_t ember_nds_net_link(void);
+int32_t ember_nds_net_link(uint32_t join);
+uint32_t ember_nds_net_millis(void);

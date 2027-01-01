@@ -1,5 +1,4 @@
-//! SHA-1 and base64, only for the WebSocket handshake (`Sec-WebSocket-Key` and
-//! `Sec-WebSocket-Accept`, RFC 6455 section 4).
+use alloc::string::String;
 
 pub struct Sha1 {
     h: [u32; 5],
@@ -51,8 +50,8 @@ impl Sha1 {
         self.block[56..].copy_from_slice(&bits.to_be_bytes());
         compress(&mut self.h, &self.block);
         let mut out = [0u8; 20];
-        for (chunk, h) in out.chunks_exact_mut(4).zip(self.h) {
-            chunk.copy_from_slice(&h.to_be_bytes());
+        for (chunk, h) in out.as_chunks_mut().0.iter_mut().zip(self.h) {
+            *chunk = h.to_be_bytes();
         }
         out
     }
@@ -101,39 +100,28 @@ fn compress(h: &mut [u32; 5], block: &[u8; 64]) {
 
 const ALPHABET: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
 
-/// Standard base64 with padding. `out` holds `4 * input.len().div_ceil(3)` bytes; returns the
-/// written length.
-pub fn base64(input: &[u8], out: &mut [u8]) -> usize {
-    let mut o = 0;
+pub fn base64(input: &[u8]) -> String {
+    let mut out = String::with_capacity(4 * input.len().div_ceil(3));
     for chunk in input.chunks(3) {
         let v = u32::from(chunk[0]) << 16
             | u32::from(*chunk.get(1).unwrap_or(&0)) << 8
             | u32::from(*chunk.get(2).unwrap_or(&0));
-        out[o] = ALPHABET[(v >> 18) as usize & 63];
-        out[o + 1] = ALPHABET[(v >> 12) as usize & 63];
-        out[o + 2] = if chunk.len() > 1 {
-            ALPHABET[(v >> 6) as usize & 63]
-        } else {
-            b'='
-        };
-        out[o + 3] = if chunk.len() > 2 {
-            ALPHABET[v as usize & 63]
-        } else {
-            b'='
-        };
-        o += 4;
+        for i in 0..4 {
+            out.push(if i <= chunk.len() {
+                char::from(ALPHABET[(v >> (18 - 6 * i)) as usize & 63])
+            } else {
+                '='
+            });
+        }
     }
-    o
+    out
 }
 
-/// `Sec-WebSocket-Accept` for a key: base64(SHA-1(key + GUID)), always 28 bytes.
-pub fn accept_for(key: &[u8]) -> [u8; 28] {
+pub fn accept_for(key: &str) -> String {
     let mut s = Sha1::new();
-    s.update(key);
+    s.update(key.as_bytes());
     s.update(b"258EAFA5-E914-47DA-95CA-C5AB0DC85B11");
-    let mut out = [0u8; 28];
-    base64(&s.finish(), &mut out);
-    out
+    base64(&s.finish())
 }
 
 #[cfg(test)]
@@ -143,9 +131,22 @@ mod tests {
     #[test]
     fn rfc_6455_sample_handshake() {
         assert_eq!(
-            &accept_for(b"dGhlIHNhbXBsZSBub25jZQ=="),
-            b"s3pPLMBiTxaQ9kYGzzhZRbK+xOo="
+            accept_for("dGhlIHNhbXBsZSBub25jZQ=="),
+            "s3pPLMBiTxaQ9kYGzzhZRbK+xOo="
         );
+    }
+
+    #[test]
+    fn base64_pads_every_remainder() {
+        for (input, expected) in [
+            ("", ""),
+            ("f", "Zg=="),
+            ("fo", "Zm8="),
+            ("foo", "Zm9v"),
+            ("foob", "Zm9vYg=="),
+        ] {
+            assert_eq!(base64(input.as_bytes()), expected);
+        }
     }
 
     #[test]

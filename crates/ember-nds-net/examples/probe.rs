@@ -1,30 +1,3 @@
-//! PC conformance harness: drives the exported DS slots (`Sync_*`, `Instances_*`) against a
-//! real `ember serve --instances` server, prints the schema hash and every record, and checks the
-//! glue against `ember_sync::Client` fed with the same traffic in the same process.
-//!
-//! ```text
-//! cargo run --features host --example probe -- ws://127.0.0.1:7778/ --schema examples/example.schema \
-//!     --instances --ready --stay 1 --send enter 0010000102030405060708090a0b0c0d0e0f0001000000 \
-//!     --stay 2 --send act 08011a000000000000
-//! ```
-//!
-//! Options:
-//!   --schema FILE        types to register (see examples/example.schema)
-//!   --type LINE          one schema line; repeatable, after or instead of --schema
-//!   --hash-only          print the schema hash and exit
-//!   --instances          enable the instance protocol before joining
-//!   --ready              answer every SWITCH with READY for its route
-//!   --ready-delay N      frames to wait before READY (default 10)
-//!   --stay N             the following --send commands run in stay N (1 = after CONNECTED,
-//!                        +1 per SWITCH)
-//!   --send NAME HEX      flush one command record: message NAME, payload bytes in hex
-//!   --send-delay N       frames to wait in a ready stay before its first command (default 30)
-//!   --after N            frames to keep running after the last action (default 120)
-//!   --timeout N          give up after N frames (default 3600, one minute)
-//!
-//! Exit status: 0 when the run completed and the shadow client agreed, 1 on a mismatch, usage
-//! error or timeout, 2 when the session ended with a DISCONNECTED record.
-
 use std::process::ExitCode;
 use std::sync::Mutex;
 use std::time::Duration;
@@ -195,8 +168,6 @@ fn parse_line(types: &mut Vec<Type>, line: &str) -> Result<(), String> {
     Ok(())
 }
 
-/// Registers through the exported slots, exactly as the C# runtime does on the DS, and builds
-/// the same schema directly with ember-sync for the shadow client.
 fn register(types: &mut [Type]) -> Result<Schema, String> {
     let mut shadow = Schema::new();
     for t in types.iter_mut() {
@@ -357,7 +328,6 @@ fn u64le(b: &[u8]) -> u64 {
     u64::from_le_bytes(b[..8].try_into().unwrap())
 }
 
-/// One record in a stable text form.
 fn describe(op: u8, body: &[u8]) -> String {
     let fallback = || format!("OP{op} body={}", hex(body));
     let text = match (op, body.len()) {

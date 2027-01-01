@@ -1,4 +1,3 @@
-"""Create the emulator fixture and independently check each palette width."""
 from array import array
 from io import BytesIO
 from pathlib import Path

@@ -1,9 +1,3 @@
-//! The client half of the engine's `sync` and `instances` script modules
-//! (`crates/ember-script/src/modules/sync.rs`, `modules/instances.rs`): schema registration,
-//! join, the per-frame pump of the WebSocket into `ember_sync::Client`, flush, poll, stop and
-//! `last_error`. Everything runs on the caller's thread; no call blocks except the name lookup
-//! of a join to a host name.
-
 use alloc::boxed::Box;
 use alloc::format;
 use alloc::string::{String, ToString};
@@ -15,6 +9,7 @@ use ember_sync::{
     OnOwnerLost, PolicyOverrides, Relevance, Schema,
 };
 
+use crate::config::SCENE_BUFFER;
 use crate::sys::{self, Link};
 use crate::ws::{ConnectError, Event, Ws};
 
@@ -36,7 +31,6 @@ const SHIFT_MOVEMENT: u32 = 8;
 const SHIFT_PHYSICS: u32 = 11;
 const DATAGRAM_OFFER: u8 = 8;
 
-/// `SyncField` of the ABI: 16 bytes, align 4.
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Default)]
 pub struct SyncField {
@@ -46,7 +40,6 @@ pub struct SyncField {
     pub reserved: u32,
 }
 
-/// What the PC harness can observe of a session: the WebSocket traffic as the client sees it.
 pub enum Tap<'a> {
     Opened,
     In(&'a [u8]),
@@ -68,8 +61,6 @@ pub struct Service {
 pub struct Session {
     pub client: Client,
     ws: Option<Ws>,
-    /// Set by the first `poll` of a frame and cleared when a `poll` returns nothing: the
-    /// engine polls until empty once per frame, so the socket is pumped once per frame.
     pumped: bool,
 }
 
@@ -80,7 +71,6 @@ unsafe impl Sync for Global {}
 
 static SERVICE: Global = Global(UnsafeCell::new(None));
 
-/// The module state. The ABI functions are called from one thread and never re-entrantly.
 pub fn service() -> &'static mut Service {
     // SAFETY: single-threaded, non-reentrant use (see `Global`); no other reference is alive
     // across calls.
@@ -92,7 +82,6 @@ fn text<'a>(bytes: &'a [u8], what: &str) -> Result<&'a str, String> {
     core::str::from_utf8(bytes).map_err(|_| format!("{what} is not UTF-8"))
 }
 
-/// `ember_sync_schema::fields_of`.
 fn fields_of(ty: &str, fields: &[SyncField], names: &[u8]) -> Result<Vec<FieldDef>, String> {
     let names = text(names, &format!("{ty}: field names"))?;
     let names: Vec<&str> = if names.is_empty() {
@@ -177,14 +166,11 @@ impl Service {
         self.session.is_some()
     }
 
-    /// The hash the client sends in HELLO, from the types registered so far.
     pub fn schema_hash(&self) -> u64 {
         let mut schema = self.schema.clone();
         schema.close()
     }
 
-    /// `ember_sync_schema::Registry::entity`. Motion types are refused: they need the World
-    /// module, which the DS host does not have.
     #[allow(clippy::too_many_arguments)]
     pub fn register_entity(
         &mut self,
@@ -251,7 +237,6 @@ impl Service {
         }
     }
 
-    /// `ember_sync_schema::Registry::message`.
     pub fn register_message(
         &mut self,
         name: &[u8],
@@ -285,11 +270,6 @@ impl Service {
         }
     }
 
-    /// `SyncHost::join`: a bad URL is INVALID and opens no session; a network failure opens a
-    /// session whose first record is DISCONNECTED (connection lost, with the cause as its text),
-    /// as when the engine's socket fails after `join` returned. While the host is still bringing
-    /// its link up (`sys::link` pending, e.g. the DS associating with an access point), the
-    /// session waits and each pump asks again; the host bounds that wait.
     pub fn join(&mut self, url: &[u8]) -> u32 {
         if self.session.is_some() {
             self.fail("a sync session is running already");
@@ -316,7 +296,7 @@ impl Service {
                 return RESULT_UNAVAILABLE;
             }
         };
-        let failure = match sys::link() {
+        let failure = match sys::link(true) {
             Link::Ready => ws.open().err(),
             Link::Pending => None,
             Link::Failed(e) => Some(e),
@@ -347,8 +327,6 @@ impl Service {
         RESULT_OK
     }
 
-    /// `SyncHost::stop`: tells the server with a close frame and drops the session without a
-    /// DISCONNECTED record, like the engine.
     pub fn stop(&mut self) {
         if let Some(session) = self.session.take()
             && let Some(ws) = session.ws
@@ -365,8 +343,6 @@ impl Service {
         }
     }
 
-    /// `SyncService::flush_records`, then sends the commands at once (the engine sends them
-    /// after the frame's update, which is when the script flushes).
     pub fn flush(&mut self, records: &[u8]) -> u32 {
         let tap = self.tap;
         match self.session.as_deref_mut() {
@@ -401,15 +377,6 @@ impl Service {
             .map_or(0, |s| s.client.poll_need() as u32)
     }
 
-    /// Pumps the socket outside the script's poll, for a host that wants to keep the connection
-    /// moving while the script is busy (loading, menus).
-    pub fn pump(&mut self) {
-        let tap = self.tap;
-        if let Some(s) = self.session.as_deref_mut() {
-            s.pump(tap);
-        }
-    }
-
     pub fn enable_instances(&mut self) -> bool {
         if self.session.is_some() {
             return false;
@@ -426,14 +393,12 @@ impl Service {
         true
     }
 
-    /// The instances module's `client()`: a client session with the instance protocol.
     pub fn instance_client(&mut self) -> Option<&mut Session> {
         self.session
             .as_deref_mut()
             .filter(|s| s.client.route().is_some())
     }
 
-    /// Runs `f` on the instance client and sends whatever it queued (READY, a close).
     pub fn with_instance_client(&mut self, f: impl FnOnce(&mut Client) -> bool) -> bool {
         let tap = self.tap;
         let Some(s) = self.instance_client() else {
@@ -446,11 +411,10 @@ impl Service {
 }
 
 impl Session {
-    /// One frame of `SyncService::pump` for a client: socket events into the client, then its
-    /// output to the socket.
     fn pump(&mut self, tap: Option<fn(Tap<'_>)>) {
         let Some(ws) = self.ws.as_mut() else { return };
         let client = &mut self.client;
+        let mut scene_full = false;
         ws.poll(&mut |event| {
             match event {
                 Event::Open => {
@@ -465,6 +429,9 @@ impl Session {
                     }
                     if data.first() != Some(&DATAGRAM_OFFER) {
                         client.received(data);
+                        scene_full = client
+                            .scene_transition()
+                            .is_some_and(|s| s.buffered_bytes > SCENE_BUFFER);
                     }
                 }
                 Event::Text => {
@@ -480,12 +447,19 @@ impl Session {
                     client.closed(code, reason);
                 }
             }
-            !client.backlogged()
+            !scene_full && !client.backlogged()
         });
+        if scene_full && let Some(ws) = self.ws.take() {
+            let why = format!("the scene load buffer is full ({SCENE_BUFFER} bytes, SCENE_BUFFER)");
+            if let Some(t) = tap {
+                t(Tap::Closed(1006, &why));
+            }
+            ws.shutdown();
+            self.client.closed(1006, &why);
+        }
         self.send_output(tap);
     }
 
-    /// `send_client_output`: queued messages to the socket, then the close the client asked for.
     fn send_output(&mut self, tap: Option<fn(Tap<'_>)>) {
         let Some(ws) = self.ws.as_mut() else {
             self.client.drain_output(|_| {});
@@ -496,7 +470,7 @@ impl Session {
             if let Some(t) = tap {
                 t(Tap::Out(msg));
             }
-            if !full && ws.is_open() && ws.send(msg).is_err() {
+            if !full && ws.is_open() && !ws.send(msg) {
                 full = true;
             }
         });
@@ -524,9 +498,13 @@ impl Session {
 #[cfg(all(test, feature = "host"))]
 mod tests {
     use super::*;
+    use crate::ws::peer_tests::{frame, response};
     use ember_sync::records::{poll, split};
+    use ember_sync::wire::kind;
+    use std::io::{Read, Write};
+    use std::net::TcpListener;
+    use std::time::Duration;
 
-    /// Polls once and returns the DISCONNECTED records' reason and text.
     fn disconnects(s: &mut Service) -> Vec<(u8, String)> {
         let mut buf = [0u8; 1024];
         let n = s.poll(&mut buf) as usize;
@@ -582,6 +560,53 @@ mod tests {
         assert_eq!(s.join(b"http://example.org/"), RESULT_INVALID);
         assert_eq!(s.role(), ROLE_NONE);
         sys::set_link_code(0);
+    }
+
+    #[test]
+    fn a_scene_load_buffers_up_to_its_limit() {
+        const TICK: usize = 16 * 1024;
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = format!("ws://{}/", listener.local_addr().unwrap());
+        let mut s = Service::new();
+        assert!(s.configure_scenes(1));
+        assert_eq!(s.join(url.as_bytes()), RESULT_OK);
+        let (mut peer, _) = listener.accept().unwrap();
+        assert!(disconnects(&mut s).is_empty());
+        let mut request = vec![0; 1024];
+        let n = peer.read(&mut request).unwrap();
+        peer.write_all(response(std::str::from_utf8(&request[..n]).unwrap()).as_bytes())
+            .unwrap();
+        let mut welcome = vec![kind::WELCOME];
+        welcome.extend(1u32.to_le_bytes());
+        welcome.extend(20u16.to_le_bytes());
+        welcome.extend(9u64.to_le_bytes());
+        peer.write_all(&frame(0x82, &welcome)).unwrap();
+        let tick = frame(0x82, &[kind::TICK; TICK]);
+        for _ in 0..SCENE_BUFFER / TICK {
+            peer.write_all(&tick).unwrap();
+        }
+        let buffered = |s: &mut Service| {
+            let scene = s.session().and_then(|s| s.client.scene_transition());
+            scene.map_or(0, |scene| scene.buffered_bytes)
+        };
+        for _ in 0..2000 {
+            assert!(disconnects(&mut s).is_empty());
+            if buffered(&mut s) == SCENE_BUFFER {
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(1));
+        }
+        assert_eq!(buffered(&mut s), SCENE_BUFFER);
+        peer.write_all(&tick).unwrap();
+        let got = (0..2000)
+            .find_map(|_| {
+                std::thread::sleep(Duration::from_millis(1));
+                disconnects(&mut s).pop()
+            })
+            .expect("a DISCONNECTED record");
+        assert_eq!(got.0, 7, "connection lost");
+        assert!(got.1.contains("SCENE_BUFFER"), "{}", got.1);
+        assert_eq!(buffered(&mut s), 0);
     }
 
     #[test]

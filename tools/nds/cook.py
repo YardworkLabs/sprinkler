@@ -1,4 +1,3 @@
-"""Cook a NitroFS tree. Each PNG becomes independently readable 16x16 RGB555 tiles."""
 from pathlib import Path
 import shutil
 import struct
@@ -27,7 +26,6 @@ def encode(tile):
 
 
 def coverage_bytes(states):
-    """Two bits per tile. The host can skip clear tiles and prove opaque coverage."""
     bits = bytearray((len(states)+15)//16*4)
     for i, state in enumerate(states):
         bits[i//4] |= state << (2*(i%4))
@@ -35,7 +33,6 @@ def coverage_bytes(states):
 
 
 def bitmap(source):
-    """Store DS RGB555 and one-bit opacity in two little-endian channels."""
     with Image.open(source) as image:
         rgba = image.convert("RGBA")
     r, g, b, a = rgba.split()
@@ -46,13 +43,12 @@ def bitmap(source):
     return Image.merge("LA", (low, high))
 
 
-def cook(source, target, label=0, backdrop=False, bounds=(), *, key="", rules=()):
+def cook(source, target, label=0, backdrop=False, *, key="", rules=()):
     from geometry import geometry_pages, requested_bounds, write_geometry
     pixels = bitmap(source)
     w, h = pixels.size
     count = ((w + 15) // 16) * ((h + 15) // 16)
-    boxes = requested_bounds(source, key, (w, h), rules)
-    pages = geometry_pages((w, h), [*bounds, *boxes], pixels)
+    pages = geometry_pages((w, h), requested_bounds(source, key, (w, h), rules), pixels)
     if pages and (label or backdrop):
         raise ValueError("use geometry pages on non-sprite sheets only")
     with target.open("wb") as out:
@@ -125,7 +121,6 @@ def stage(source, target, config=None):
                      key=key, rules=(config or {}).get("geometry", ()))
             elif not name.endswith(".png.pages.json"):
                 shutil.copyfile(path, dest)
-
 
     if config is not None:
         from atlas import write_hints, write_blits, write_masks

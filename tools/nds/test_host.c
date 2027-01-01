@@ -57,11 +57,12 @@ static __attribute__((noreturn)) void join_main(void) {
 static u64 fake_clock;
 static unsigned fake_slots,fake_begins,fake_stops;
 static int fake_status;
+static bool fake_refuse;
 static u64 net_now(void) { return fake_clock; }
 static bool radio_init(void) { return true; }
 static void radio_load(void) {}
 static unsigned radio_slots(void) { return fake_slots; }
-static bool radio_begin(void) { fake_begins++; fake_status=WfcStatus_Connecting; return true; }
+static bool radio_begin(void) { fake_begins++; fake_status=WfcStatus_Connecting; return !fake_refuse; }
 static int radio_status(void) { return fake_status; }
 static void radio_stop(void) { fake_stops++; fake_status=WfcStatus_Disconnected; }
 static u32 radio_ip(void) { return 0x0201a8c0; }
@@ -85,10 +86,10 @@ static const char *net_disconnect(void) {
 }
 
 static int check_net(void) {
-    const void *const *sync=api[2+18],*const *instances=api[2+29];
-    if (!sync || sync[0]!=(void*)7 || sync[1]!=(void*)(8+4*27) || sync[2+3]!=(const void*)Sync_Join ||
+    const void *const *sync=api[2+18],*const *instances=api[2+31];
+    if (!sync || sync[0]!=(void*)9 || sync[1]!=(void*)(8+4*35) || sync[2+3]!=(const void*)Sync_Join ||
         sync[2+8]!=(const void*)Sync_Poll || sync[2+11]!=(const void*)Sync_Capabilities ||
-        sync[2+26]!=(const void*)Sync_TransportIdentity) return 300;
+        sync[2+26]!=(const void*)Sync_TransportIdentity || sync[2+34]!=(const void*)Sync_InputBurst) return 300;
     if (!instances || instances[0]!=(void*)3 || instances[1]!=(void*)(8+4*17) ||
         instances[2+4]!=(const void*)Instances_Ready || instances[2+16]!=(const void*)Instances_FailScene) return 301;
     typedef u32 (*Capabilities)(void);
@@ -138,23 +139,52 @@ static int check_net(void) {
     text=net_disconnect();
     if (!text || !strstr(text,"access point not found")) return 317;
     Sync_Stop();
+    if (Sync_Join(url,sizeof url-1)!=0) return 326;
+    fake_status=WfcStatus_Disconnected;
+    net_frame();
+    if (ember_net_state!=NET_FAILED) return 327;
+    Sync_Stop();
     unsigned begins=fake_begins;
+    if (Sync_Join(url,sizeof url-1)!=0 || net_disconnect() || fake_begins!=begins+1 || ember_net_state!=NET_JOIN) return 328;
+    fake_status=WfcStatus_AcquiringIP;
+    if (net_disconnect()) return 329;
+    fake_clock+=NET_SECONDS(NET_DHCP_SECONDS+1);
+    fake_status=WfcStatus_Connecting;
+    if (net_disconnect()) return 330;
+    fake_status=WfcStatus_AcquiringIP;
+    if (net_disconnect() || ember_net_state!=NET_JOIN) return 331;
+    fake_status=WfcStatus_Connected;
+    net_frame();
+    if (ember_net_state!=NET_READY) return 333;
+    unsigned stops=fake_stops;
+    u64 before=tickGetCount();
+    net_shutdown();
+    if (tickGetCount()-before<ticksFromUsec(NET_CLOSE_MS*1000) || fake_stops!=stops+1 ||
+        Sync_Role() || net_radio_on || ember_net_state!=NET_OFF) return 332;
+    fake_refuse=true;
+    if (Sync_Join(url,sizeof url-1)!=0 || net_disconnect() || ember_net_state!=NET_START) return 334;
+    fake_clock+=NET_SECONDS(NET_START_SECONDS+1);
+    text=net_disconnect();
+    if (!text || !strstr(text,"radio did not start")) return 335;
+    Sync_Stop();
+    fake_refuse=false;
+    begins=fake_begins;
     const u8 tls[]="wss://127.0.0.1/",http[]="http://127.0.0.1/";
     if (Sync_Join(tls,sizeof tls-1)!=3 || Sync_Join(http,sizeof http-1)!=2 || fake_begins!=begins || Sync_Role()) return 318;
-    if (ember_nds_net_link()!=EMBER_NDS_NET_LINK_PENDING) return 319;
+    if (ember_nds_net_link(1)!=EMBER_NDS_NET_LINK_PENDING) return 319;
     fake_status=WfcStatus_Connected;
-    if (ember_nds_net_link()!=EMBER_NDS_NET_LINK_READY || ember_net_state!=NET_READY) return 320;
+    if (ember_nds_net_link(0)!=EMBER_NDS_NET_LINK_READY || ember_net_state!=NET_READY) return 320;
     fake_status=WfcStatus_Disconnected;
-    if (ember_nds_net_link()!=EMBER_NDS_NET_LINK_LOST) return 321;
-    unsigned stops=fake_stops;
+    if (ember_nds_net_link(0)!=EMBER_NDS_NET_LINK_LOST || ember_nds_net_link(0)!=EMBER_NDS_NET_LINK_LOST) return 321;
+    stops=fake_stops;
     begins=fake_begins;
-    if (ember_nds_net_link()!=EMBER_NDS_NET_LINK_PENDING || fake_begins!=begins+1) return 322;
+    if (ember_nds_net_link(1)!=EMBER_NDS_NET_LINK_PENDING || fake_begins!=begins+1) return 322;
     net_frame();
     if (ember_net_state!=NET_JOIN || fake_stops!=stops) return 323;
     fake_clock+=NET_SECONDS(NET_IDLE_SECONDS+1);
     net_frame();
     if (ember_net_state!=NET_OFF || fake_stops!=stops+1 || net_radio_on) return 324;
-    if (ember_net_failures!=7 || ember_net_pump_in_read || ember_net_panics) return 325;
+    if (ember_net_failures!=9 || ember_net_pump_in_read || ember_net_panics) return 325;
     return 0;
 }
 #endif

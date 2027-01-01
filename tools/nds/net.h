@@ -8,6 +8,7 @@ enum { NET_OFF, NET_INIT, NET_START, NET_JOIN, NET_READY, NET_FAILED };
 #define NET_ASSOC_SECONDS 20
 #define NET_DHCP_SECONDS 15
 #define NET_IDLE_SECONDS 10
+#define NET_CLOSE_MS 250
 #define NET_SECONDS(n) ((u64)TICK_FREQ*(n))
 #define NET_VCOUNT (*(volatile u16 *)0x04000006)
 
@@ -17,7 +18,7 @@ volatile u32 ember_net_socket_errors, ember_net_panics, ember_net_pump_in_read;
 volatile u32 ember_net_card_reads, ember_net_card_ticks, ember_net_card_peak, ember_net_card_frames;
 volatile char ember_net_text[96];
 static u64 net_started, net_phase, net_dhcp_at, net_idle_since;
-static bool net_scanned, net_tried, net_dhcp, net_idle, net_radio_on, net_unreported, net_card_frame;
+static bool net_scanned, net_tried, net_dhcp, net_idle, net_radio_on, net_card_frame;
 static unsigned net_card_depth;
 
 static void Core_Log(int level,const char *s,size_t n);
@@ -96,7 +97,6 @@ static void net_fail(s32 code,const char *why) {
     ember_net_state=NET_FAILED;
     ember_net_code=code;
     ember_net_failures++;
-    net_unreported=true;
     net_note("Wi-Fi failed %ld: %s (status %lu)",(long)code,why,(unsigned long)ember_net_status);
 }
 
@@ -141,6 +141,7 @@ static void net_step(void) {
     }
     if (status==WfcStatus_Scanning) net_scanned=true;
     else if (status==WfcStatus_Connecting && net_scanned) net_tried=true;
+    if (status!=WfcStatus_AcquiringIP) net_dhcp=false;
     s32 missing=net_tried ? EMBER_NDS_NET_LINK_REFUSED : EMBER_NDS_NET_LINK_NOT_FOUND;
     if (status==WfcStatus_Connected) {
         u32 ip=radio_ip();
@@ -162,15 +163,14 @@ static void net_step(void) {
     }
 }
 
-int32_t ember_nds_net_link(void) {
+uint32_t ember_nds_net_millis(void) { return (uint32_t)(net_now()*1000/TICK_FREQ); }
+
+int32_t ember_nds_net_link(uint32_t join) {
     if (net_card_depth) ember_net_pump_in_read++;
-    if (ember_net_state==NET_FAILED && !net_unreported) ember_net_state=NET_OFF;
+    if (join && ember_net_state==NET_FAILED) ember_net_state=NET_OFF;
     if (ember_net_state==NET_OFF) net_begin();
     if (ember_net_state!=NET_FAILED) net_step();
-    if (ember_net_state==NET_FAILED) {
-        net_unreported=false;
-        return ember_net_code;
-    }
+    if (ember_net_state==NET_FAILED) return ember_net_code;
     return ember_net_state==NET_READY ? EMBER_NDS_NET_LINK_READY : EMBER_NDS_NET_LINK_PENDING;
 }
 
@@ -191,7 +191,6 @@ static void net_frame(void) {
         net_idle=false;
     }
     if (active) net_step();
-    if (ember_net_state==NET_FAILED && !session) net_unreported=false;
     if (net_card_frame) { ember_net_card_frames++; net_card_frame=false; }
     s32 errno_value=0;
     ember_net_socket_errors=ember_nds_net_socket_errors(&errno_value);
@@ -203,6 +202,8 @@ static void net_frame(void) {
 }
 
 static void net_shutdown(void) {
+    Sync_Stop();
+    if (ember_net_state==NET_READY) threadSleep(NET_CLOSE_MS*1000);
     if (net_radio_on) radio_stop();
     net_radio_on=false;
     ember_net_state=NET_OFF;

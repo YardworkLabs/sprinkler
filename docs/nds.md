@@ -1,8 +1,12 @@
 # Nintendo DS
 
-The DS code is experimental and is not a target of `ember package`. The host reads version 18 of the engine's
-interface (`tools/nds/tables.py` checks it) and has to be updated before it builds against the pinned engine. The
-network client needs an engine whose `ember-sync` builds without `std`.
+This page is for contributors who work on the DS host. It covers the test ROM, the 3D scene modes, networking and
+linking a script library.
+
+The DS code is experimental and is not a target of `ember package`. The host implements version 20 of the engine's
+interface, the version of the pinned engine. `tools/nds/tables.py` stops the build when the engine has another one.
+The network client needs an engine whose `ember-sync` builds without `std`. The pinned engine has none, so build with
+`NDS_NET=0`, the default.
 
 Use a Linux shell with devkitARM, libnds, libfat, Calico and ndstool on PATH.
 Set DEVKITPRO to the SDK root. Install Python 3.10 or later and Pillow.
@@ -28,7 +32,7 @@ cold tile reads, screen clearing, VBlank and script execution.
 
 Set `NDS_SCENE=1` when building the driver to use the DS geometry engine.
 Use `NDS_SCENE=software` to compare with the ARM9 rasterizer. Both register
-the optional Scene module in ABI 18. Leave the variable unset for a HUD-only
+the optional Scene module. Leave the variable unset for a HUD-only
 cartridge.
 
 ```sh
@@ -164,28 +168,30 @@ Prerequisites, on top of the ones above:
 
 | Need | Check |
 | --- | --- |
+| An engine whose `ember-sync` has a `std` feature to turn off | `grep '^std = ' engine/crates/ember-sync/Cargo.toml` |
 | rustup and cargo on PATH | `rustup --version` |
-| A nightly that knows `armv5te-none-eabi` | `rustup run nightly rustc --print target-list \| grep armv5te-none-eabi` |
-| Its `rust-src` component | `rustup component add rust-src --toolchain nightly` |
+| The nightly named in `tools/consoles.sh`, with `rust-src` | See [Build a game for a console](building.md#requirements) |
 
-Set `NDS_RUST_TOOLCHAIN` to use another toolchain name, for example a
-pinned `nightly-2026-06-28`. The build stops with a message naming the
-missing piece.
+The build stops with a message naming the missing piece.
 
 ```sh
 out=$(mktemp -d)
 NDS_NET=1 bash tools/nds/build.sh "$out" --test
 ```
 
-The build runs `cargo +nightly build -Z build-std=core,alloc --target
-armv5te-none-eabi --release` in the crate, copies `libember_nds_net.a` to
-the output directory and adds every member of it to `ember-nds.a`.
+The build runs `cargo build --locked -Z build-std=core,alloc --target
+armv5te-none-eabi --release` in the crate with that nightly, copies
+`libember_nds_net.a` to the output directory and adds every member of it
+to `ember-nds.a`. It first hides the symbols that newlib and libgcc also
+define, listed in `devkitarm-symbols.txt`. Rust's `memcpy` writes short
+copies byte by byte, and VRAM ignores byte writes, so the host needs
+newlib's.
 The test also writes `test.map` and prints the size of `test.elf`.
-In the emulator, expect `DS host test 0` and `Sync linked, 7 Wi-Fi
-failures`. The seven failures are scripted: the test drives the
-Wi-Fi state machine with a simulated radio and checks each error below,
-the timeouts, the idle shutdown, the module tables and that `Sync_Stop`
-can be called twice. It never turns the radio on.
+In the emulator, expect `DS host test 0` and `Sync linked, 9 Wi-Fi
+failures`. The nine failures are scripted: the test drives the
+Wi-Fi state machine with a simulated radio and checks each Wi-Fi error below,
+the timeouts, the idle shutdown, the shutdown at quit, the module tables
+and that `Sync_Stop` can be called twice. It never turns the radio on.
 
 ### Link a game with networking
 
@@ -199,8 +205,8 @@ A link script that builds the ARM9 binary itself needs these additions:
 | Libraries, in this order | `ember-nds.a -ldswifi9 -lnds9 -lcalico_ds9 -lc -lgcc` |
 | ARM7 binary | calico's `ds7_maine.elf`, or another that starts calico's wireless server |
 
-Keep the driver archive, which holds Rust's `compiler_builtins`, before
-`-lgcc`. A separate `libember_nds_net.a` must also come before
+Keep the driver archive first. Use the `libember_nds_net.a` from the
+output directory when you link it separately, and put it before
 `-ldswifi9`. All of it can stay resident in main RAM; none of it needs
 banking.
 
@@ -229,6 +235,8 @@ The host owns the radio. The game needs no settings screen.
 5. `Sync_Stop` ends the session. The radio turns off after 10 seconds
    without a session, so a game can stop and join again without
    reconnecting.
+6. When the game quits while the DS is connected, the host waits 250 ms so
+   that the server gets the goodbye, then turns the radio off.
 
 | Text | Cause | When |
 | --- | --- | --- |
@@ -239,12 +247,16 @@ The host owns the radio. The game needs no settings screen.
 | `the Wi-Fi radio did not start` | The wireless driver did not start or accept the request | Up to 5 s |
 | `the Wi-Fi connection was lost` | The association dropped during a session | When it drops |
 
-A failed join turns the radio off. The next `Sync_Join` tries again.
+A Wi-Fi failure turns the radio off. The next `Sync_Join` tries again.
+
+With the link up, a server that does not finish the connection and the
+WebSocket upgrade in 10 seconds ends the session with reason 7 and `the
+server did not answer in time`. The radio stays on for the next join.
 
 Limits:
 
 - DS mode joins open or WEP access points over 802.11b. WPA needs a DSi
-  in DSi mode; it has not been tried.
+  in DSi mode, which the host does not support.
 - `ws://` only. `wss://` returns UNAVAILABLE because there is no TLS.
 - Turning the radio on waits once for the ARM7 wireless server, and each
   join reads the saved connections from firmware (a few milliseconds).
@@ -255,7 +267,7 @@ Limits:
 
 | What | Bytes | When |
 | --- | --- | --- |
-| Sync client code and data | about 142,600 | Resident with `NDS_NET=1` |
+| Sync client code and data | about 147,200 | Resident with `NDS_NET=1` |
 | dswifi code, at most | 30,806 (34,901 with the resolver) | Resident |
 | dswifi static data, at most | 10,465 (34,197 with the resolver) | Resident |
 | calico wireless thread stack and state | about 2,300 | Resident |
@@ -291,8 +303,8 @@ go through `nitroromReadFile` in the host; overlay loads by the runtime
 do not.
 
 The client runs only from the script's `Sync_Poll`, `Sync_Flush` and
-`Instances_*` calls on the main thread. Never call `ember_nds_net_pump`
-from an interrupt or from inside a card read.
+`Instances_*` calls on the main thread. Never call them from an interrupt
+or from inside a card read.
 
 ### Check a join in melonDS or on a DS
 
@@ -418,6 +430,13 @@ entry point to initialize the console and tick clock. Link any application
 P/Invoke adapters separately. The managed library must export
 `ember_script_abi_version`, `ember_script_init`, `ember_script_update` and
 `ember_script_shutdown`. The built-in test does not require RuntimeLab.
+
+The driver calls two optional functions when the link defines them:
+
+| Function | Called |
+| --- | --- |
+| `void nds_prefetch(unsigned ticks)` | After each update, with the clock ticks left in the frame budget (14 ms, or 30 ms with `NDS_HALF_RATE=1`) |
+| `void RhNdsIdleGc(unsigned idle)` | After each direct-mode update that draws the top screen with GPU quads at half rate. `idle` is 1 when the update took less than 15.2 ms |
 
 ## Limits
 

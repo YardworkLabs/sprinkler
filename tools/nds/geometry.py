@@ -1,4 +1,3 @@
-"""Generate exact power-of-two DS texture pages requested by static meshes."""
 import json
 import struct
 from array import array
@@ -6,7 +5,6 @@ from fnmatch import fnmatchcase
 
 
 def page_bounds(x, y, w, h):
-    """Match the renderer's 16K texel limit and nearest-neighbour sampling."""
     shift = 0
     while True:
         ex = max(0, (w-1).bit_length()-3)
@@ -23,7 +21,6 @@ def shared_page(width, height):
 
 
 def requested_bounds(source, key, size, rules):
-    """Match configured grids, small shared atlases and optional per-mesh bounds."""
     w, h = size
     boxes = []
     for rule in rules:
@@ -58,7 +55,6 @@ def geometry_pages(size, boxes, pixels=None):
 
 
 def geometry_data(block):
-    """Use lossless DS indexed textures when they save space, including the palette."""
     colors = [v if v & 32768 else 0 for v in block]
     palette = dict.fromkeys(colors)
     transparent = 0 in palette

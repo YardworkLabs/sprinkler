@@ -1,6 +1,3 @@
-//! The DS runtime glue: heap allocations go to the host's newlib `malloc`, and a panic hands its
-//! message to the host, which decides how to show it and never returns.
-
 use core::alloc::{GlobalAlloc, Layout};
 use core::cell::UnsafeCell;
 use core::ffi::c_void;
@@ -12,15 +9,14 @@ unsafe extern "C" {
     fn memalign(align: usize, size: usize) -> *mut c_void;
     fn realloc(ptr: *mut c_void, size: usize) -> *mut c_void;
     fn free(ptr: *mut c_void);
-    /// Provided by the host: shows `len` bytes of UTF-8 at `msg` and stops.
     fn ember_nds_net_panic(msg: *const u8, len: usize) -> !;
 }
 
-/// newlib's `malloc` returns 8-byte aligned blocks on ARM.
 const MALLOC_ALIGN: usize = 8;
 
 struct Malloc;
 
+// SAFETY: every method forwards to newlib's allocator with the layout's size and alignment.
 unsafe impl GlobalAlloc for Malloc {
     unsafe fn alloc(&self, layout: Layout) -> *mut u8 {
         // SAFETY: plain libc allocation; a null result is reported by the caller.
@@ -58,7 +54,6 @@ unsafe impl GlobalAlloc for Malloc {
 #[global_allocator]
 static ALLOCATOR: Malloc = Malloc;
 
-/// The panic message buffer: 128 bytes of static memory, written once.
 struct Buffer {
     bytes: [u8; 128],
     len: usize,

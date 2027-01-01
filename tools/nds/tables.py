@@ -1,4 +1,3 @@
-"""Derive the ARM9 dispatch tables from the same generated ABI as the script."""
 from pathlib import Path
 import re
 import os
@@ -23,10 +22,10 @@ if net not in ("0", "1") or resolver not in ("0", "1"):
 if net == "1":
     enabled |= {"Sync", "Instances"}
     host += (here.parents[1] / "crates/ember-nds-net/ember_nds_net.h").read_text()
-if not re.search(r"public const uint Version = 18;", abi):
+if not re.search(r"public const uint Version = 20;", abi):
     raise ValueError("review ARM9 bindings for the new host ABI")
 modules = re.findall(r"public (\w+)Api\* \w+;", abi.split("struct HostApi\n")[1].split("}")[0])
-print(f"static const void *const api[] = {{(void*)18,(void*){8+4*len(modules)},")
+print(f"static const void *const api[] = {{(void*)20,(void*){8+4*len(modules)},")
 slots = []
 for slot, module in enumerate(modules):
     if module not in enabled:

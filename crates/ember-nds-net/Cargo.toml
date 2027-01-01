@@ -7,14 +7,11 @@ license = "MIT"
 publish = false
 
 [lib]
-# staticlib for the DS host; rlib for the PC harness in examples/.
 crate-type = ["staticlib", "rlib"]
 
 [features]
 default = ["resolver"]
-# Resolve host names with dswifi's gethostbyname. IPv4 literals never call it.
 resolver = []
-# Build for a PC: std::net sockets, the std allocator and panics (examples/probe.rs).
 host = []
 
 [dependencies]
@@ -34,6 +31,4 @@ codegen-units = 1
 panic = "abort"
 debug = false
 
-# Its own workspace: the DS build needs its own profile and lock file, separate from the
-# root workspace.
 [workspace]

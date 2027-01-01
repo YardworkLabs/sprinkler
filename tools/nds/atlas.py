@@ -1,4 +1,3 @@
-"""Lossless 32px texture pages for the DS geometry engine."""
 from array import array
 from itertools import groupby
 import struct
@@ -76,7 +75,6 @@ def write_hints(target, config):
 
 
 def row_runs(tile):
-    """End column and palette index for each run. Index zero is transparent."""
     width, height = tile.size
     colors = array("H", tile.tobytes())
     index = {0: 0}
@@ -96,7 +94,6 @@ def row_runs(tile):
 
 
 def write_blits(target, source, labels, regions, load):
-    """One bounded read per sprite even when several strips use it."""
     table = []
     for name, grids in regions.items():
         if name not in labels:
@@ -130,7 +127,6 @@ def write_blits(target, source, labels, regions, load):
 
 
 def write_masks(target, source, labels, regions, load):
-    """Store white-on-transparent strips as one bit per texel."""
     boxes = []
     for name, rects in regions.items():
         if name not in labels:

@@ -1,14 +1,4 @@
-//! The `sync` and `instances` module slots, named `<Module>_<Field>` after the fields of
-//! `SyncApi` and `InstancesApi` in `dotnet/src/Ember.Scripting/Native/Abi.g.cs`, which is how
-//! `tools/nds/tables.py` finds a slot's implementation. Signatures follow
-//! `crates/ember-abi/api/sync.idl` and `instances.idl` (`nuint` is `usize`, booleans are `i32`).
-//! Server, game-transport, hot-reload and instance-host slots return their "unsupported" result.
-//!
-//! Pointer arguments follow the engine's generated thunks: a null pointer reads as an empty
-//! span, an output count is clamped to the caller's buffer, and an out-parameter is zeroed when
-//! a slot returns false.
-
-#![allow(non_snake_case)]
+#![allow(non_snake_case, clippy::missing_safety_doc)]
 
 use core::slice;
 
@@ -16,7 +6,6 @@ use ember_sync::client::SceneLayout;
 
 use crate::service::{RESULT_INVALID, RESULT_UNAVAILABLE, SyncField, service};
 
-/// `InstanceId`: 8 bytes, align 4.
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Default)]
 pub struct InstanceId {
@@ -24,7 +13,6 @@ pub struct InstanceId {
     pub high: u32,
 }
 
-/// `InstanceSceneInfo`: 36 bytes, align 4.
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Default)]
 pub struct InstanceSceneInfo {
@@ -39,7 +27,6 @@ pub struct InstanceSceneInfo {
     pub buffered_bytes: u32,
 }
 
-/// `InstanceCall`: 36 bytes, align 4.
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Default)]
 pub struct InstanceCall {
@@ -54,7 +41,6 @@ pub struct InstanceCall {
     pub despawns: u32,
 }
 
-/// `SyncServeOptions`: 16 bytes, align 4.
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Default)]
 pub struct SyncServeOptions {
@@ -62,6 +48,14 @@ pub struct SyncServeOptions {
     pub max_peers: u32,
     pub max_per_address: u32,
     pub tick_rate: u32,
+}
+
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Default)]
+pub struct SyncLatency {
+    pub round_trip: f32,
+    pub jitter: f32,
+    pub age: f32,
 }
 
 unsafe fn bytes<'a>(p: *const u8, n: usize) -> &'a [u8] {
@@ -346,6 +340,59 @@ pub extern "C" fn Sync_TransportIdentity(_peer: u32) -> u64 {
 }
 
 #[unsafe(no_mangle)]
+pub unsafe extern "C" fn Sync_PeerLatency(_peer: u32, latency: *mut SyncLatency) -> i32 {
+    if !latency.is_null() {
+        // SAFETY: a non-null out-parameter points to a SyncLatency.
+        unsafe { *latency = SyncLatency::default() };
+    }
+    0
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn Sync_Probes(_interval_ms: u32, _timeout_ms: u32) -> i32 {
+    0
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn Sync_Predict(_entity: u32, _enabled: u32) -> i32 {
+    0
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn Sync_PushInput(_entity: u32, _input: *const u8, _input_count: u32) -> u32 {
+    0
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn Sync_Inputs(_entity: u32, _records: *mut u8, _records_count: u32) -> u32 {
+    0
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn Sync_PublishState(
+    _entity: u32,
+    _processed: u32,
+    _state: *const u8,
+    _state_count: u32,
+) -> i32 {
+    0
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn Sync_TakeCorrection(
+    _entity: u32,
+    _record: *mut u8,
+    _record_count: u32,
+) -> u32 {
+    0
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn Sync_InputBurst(_entity: u32, _burst: u32) -> i32 {
+    0
+}
+
+#[unsafe(no_mangle)]
 pub extern "C" fn Instances_Enable() -> i32 {
     flag(service().enable_instances())
 }
@@ -501,21 +548,11 @@ pub extern "C" fn Instances_FailScene(generation: u32) -> i32 {
     flag(service().with_instance_client(|c| c.fail_scene(generation)))
 }
 
-/// Moves the connection without draining records, e.g. once per frame from the host loop while
-/// the script does not poll. Optional: the script's `Sync_Poll` pumps once per frame anyway.
-#[unsafe(no_mangle)]
-pub extern "C" fn ember_nds_net_pump() {
-    service().pump();
-}
-
-/// Mixes entropy (a hardware tick count, the RTC) into the WebSocket key and mask generator.
 #[unsafe(no_mangle)]
 pub extern "C" fn ember_nds_net_seed(low: u32, high: u32) {
     service().mix_seed(u64::from(low) | u64::from(high) << 32);
 }
 
-/// Socket call failures since start, for the host's diagnostics; `last_errno` (if not null)
-/// receives the errno of the latest.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn ember_nds_net_socket_errors(last_errno: *mut i32) -> u32 {
     let (count, errno) = crate::sys::errors();
