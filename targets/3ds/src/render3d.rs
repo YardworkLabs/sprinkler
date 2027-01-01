@@ -58,6 +58,21 @@ impl MeshMemory {
         // GPU no longer reads, because `written` waits for its copy.
         unsafe { std::slice::from_raw_parts_mut(self.staging.add(self.half * STAGING).cast(), len) }
     }
+
+    fn read<T>(&mut self, base: *mut T, start: usize, len: usize) -> &[T] {
+        self.part(base, start, len);
+        let (from, size) = self.part;
+        let bytes = (len * size).next_multiple_of(COPY_UNIT) as u32;
+        // SAFETY: whole copy units of the mesh memory, which mesh_alloc rounded up to them, and the half that `part`
+        // picked. The mesh is written, nothing writes it again before it is freed, and the call returns once the copy
+        // is done. The CPU then drops what it had cached of that half.
+        unsafe {
+            let to = self.staging.add(self.half * STAGING);
+            r3d::C3D_SyncTextureCopy(from.cast(), 0, to.cast(), 0, bytes, r3d::TRANSFER_RAW_COPY);
+            r3d::GSPGPU_InvalidateDataCache(to.cast(), bytes);
+            std::slice::from_raw_parts(to.cast(), len)
+        }
+    }
 }
 
 impl cache::Gpu for MeshMemory {
@@ -72,6 +87,10 @@ impl cache::Gpu for MeshMemory {
             a: linear.w,
         })
         .to_le_bytes()
+    }
+
+    fn linear(color: [u8; 4]) -> Vec4 {
+        cache::unpack_color(color)
     }
 
     fn create(
@@ -141,6 +160,31 @@ impl cache::Gpu for MeshMemory {
                 r3d::TRANSFER_RAW_COPY,
             );
         }
+    }
+
+    fn counts(&self, mesh: Buffers) -> (usize, usize) {
+        let indices = if mesh.indices.is_null() {
+            0
+        } else {
+            mesh.count as usize
+        };
+        (mesh.vertex_count as usize, indices)
+    }
+
+    fn read_vertices(&mut self, mesh: Buffers, start: usize) -> &[Vertex] {
+        self.read(
+            mesh.vertices,
+            start,
+            (mesh.vertex_count as usize - start).min(PART_VERTICES),
+        )
+    }
+
+    fn read_indices(&mut self, mesh: Buffers, start: usize) -> &[u16] {
+        self.read(
+            mesh.indices,
+            start,
+            (mesh.count as usize - start).min(STAGING / size_of::<u16>()),
+        )
     }
 
     fn free(&mut self, mesh: Buffers) {
@@ -389,22 +433,24 @@ impl Renderer3d {
         })
     }
 
-    pub fn prepare<G: Gpu<Texture = *mut C3dTex>>(&mut self, engine: &Engine, gpu: &G) {
-        let assets = &engine.assets;
-        self.meshes.begin_frame(&mut self.memory, assets);
+    pub fn prepare<G: Gpu<Texture = *mut C3dTex>>(&mut self, engine: &mut Engine, gpu: &G) {
+        self.meshes.begin_frame(&mut self.memory, &engine.assets);
         let start = Instant::now();
         match scene_list(engine) {
-            Some(list) => scene::collect(list, assets, ASPECT, SLOTS, &mut self.scene),
+            Some(list) => scene::collect(list, &engine.assets, ASPECT, SLOTS, &mut self.scene),
             None => self.scene.items.clear(),
         }
         for item in &self.scene.items {
             let grid = match item.surface.texture {
-                Some(id) => match assets.textures.get(id) {
+                Some(id) => match engine.assets.textures.get(id) {
                     Some(data) => gpu.tiles(data).map(grid),
                     None => continue,
                 },
                 None => None,
             };
+            self.meshes
+                .restore(&mut self.memory, &mut engine.assets, item.mesh, grid);
+            let assets = &engine.assets;
             if item.in_view {
                 self.meshes.get(&mut self.memory, assets, item.mesh, grid);
             } else {
@@ -413,7 +459,7 @@ impl Renderer3d {
         }
         self.warm_time = WARM_TIME.saturating_sub(start.elapsed());
         within(&mut self.warm_time, |more| {
-            self.meshes.advance(&mut self.memory, assets, more)
+            self.meshes.advance(&mut self.memory, &engine.assets, more)
         });
     }
 
@@ -432,6 +478,10 @@ impl Renderer3d {
             textures.advance(gpu, &engine.assets, more)
         });
         self.meshes.end_frame();
+    }
+
+    pub fn release_meshes(&mut self, assets: &mut AssetStore) {
+        self.meshes.release_uploaded(assets);
     }
 
     fn draw_scene<G: Gpu<Texture = *mut C3dTex>>(

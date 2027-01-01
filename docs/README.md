@@ -8,6 +8,7 @@ Sprinkler holds the unofficial console targets for the Backyard engine. These pa
 |---|---|
 | Package a game for any console and know which variables matter | [Build a game for a console](building.md) |
 | Target the Nintendo 3DS, including CIA files and the Azahar runner | [Nintendo 3DS](3ds.md) |
+| Work on the experimental Nintendo DS host and its network client | [Nintendo DS](nds.md), [Nintendo DS networking](nds-network.md) |
 | Target the PSP | [PSP](psp.md) |
 | Target the PS Vita, including shader compilation | [PS Vita](vita.md) |
 | Target the Wii or the GameCube | [Wii and GameCube](wii-and-gamecube.md) |

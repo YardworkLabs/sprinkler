@@ -64,7 +64,9 @@ jobs:
       # Without --all, which would also format the engine submodule.
       - name: Run cargo fmt
         if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
-        run: cargo fmt --check
+        run: |
+          cargo fmt --check
+          cargo fmt --check --manifest-path crates/ember-nds-net/Cargo.toml
 
       # Pull requests from forks get no deploy keys, so rustfmt checks the same files without the engine. The
       # generated imports.g.rs is included, not a module, so cargo fmt leaves it alone too.
@@ -153,6 +155,9 @@ jobs:
             echo "::endgroup::"
           done
 
+      - name: Run cargo test of the DS network client
+        run: cargo test --manifest-path crates/ember-nds-net/Cargo.toml --target-dir target --locked --features host
+
       - name: Check the Wii U wasm2c imports match the engine
         run: cargo run --locked -p ember-wasm2c-gen -- --check
 
@@ -187,6 +192,9 @@ jobs:
             echo "::endgroup::"
           done
 
+      - name: Run cargo clippy of the DS network client
+        run: cargo clippy --manifest-path crates/ember-nds-net/Cargo.toml --target-dir target --locked --all-targets --features host -- -D warnings
+
   console:
     name: Console (${{ matrix.name }})
     if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
@@ -204,6 +212,7 @@ jobs:
           - { console: wii, name: Wii, image: "devkitpro/devkitppc:20261102" }
           - { console: gamecube, name: GameCube, image: "devkitpro/devkitppc:20261102" }
           - { console: wiiu, name: Wii U, image: "devkitpro/devkitppc:20261102" }
+          - { console: nds, name: DS, image: "devkitpro/devkitarm:20260610" }
     steps:
       # The images have no SSH client for the engine checkout. pspdev also lacks curl for rustup, GNU patch, and the
       # GNU tar and zstd that the caches need to restore what they saved.
@@ -264,6 +273,10 @@ jobs:
       - name: Set up the PSP o32 sysroot
         if: matrix.console == 'psp'
         run: EMBEDDED_CI_DIR="$HOME/.cache/psp-ci" runtimelab/eng/embedded/psp/ci-setup.sh
+
+      - name: Install Pillow
+        if: matrix.console == 'nds'
+        run: apt-get install -y -q --no-install-recommends python3-pil
 
       - name: Build the ${{ matrix.name }} shell
         run: tools/ci/console.sh ${{ matrix.console }}

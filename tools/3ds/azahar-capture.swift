@@ -42,6 +42,11 @@ guard capture.terminationStatus == 0,
 else { fail("screencapture could not capture window \(windowID) (Screen Recording permission?)") }
 
 let width = image.width, height = image.height
+let edge = 4
+guard width > edge, height > 0 else {
+    if probe { exit(3) }
+    fail("the window capture is only \(width)x\(height) (\(shot))")
+}
 var pixels = [UInt8](repeating: 0, count: width * height * 4)
 guard let context = CGContext(data: &pixels, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width * 4,
                               space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
@@ -60,7 +65,7 @@ func magenta(_ x: Int, _ y: Int) -> Bool {
 func background(_ x: Int, _ y: Int) -> Bool { rgba(x, y).3 <= 250 || magenta(x, y) }
 
 // The title bar ends where the magenta starts, at the left edge of the render area.
-guard let top = (0..<height).first(where: { magenta(4, $0) }) else {
+guard let top = (0..<height).first(where: { magenta(edge, $0) }) else {
     if probe { exit(3) }
     fail("no magenta background at the window's left edge: no frame yet, or not the default layout (\(shot))")
 }

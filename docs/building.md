@@ -56,6 +56,8 @@ A nightly bump changes these places together:
 
 The engine compiles the game's scripts for the console, then runs the console's build script from `tools/`. Each target checks its requirements first and lists anything missing.
 
+The build scripts use `ember project show --player` to write the packaged `project.emproj`. This leaves out the top-level `server` section and server deployment arguments in run entries. It keeps the original project file intact.
+
 | Console | Build script | Output in `--out` |
 |---|---|---|
 | 3DS | `tools/3ds/build-3dsx.sh` | `<Name>.3dsx`, plus `<Name>.cia` with `--cia` |
@@ -97,7 +99,7 @@ Console-specific options are on the console pages.
 |---|---|
 | `EMBER_TARGET_PATH` | Tell the engine where the targets are. Set it to `<sprinkler>/targets` |
 | `EMBER_LINKED_SCRIPT` | Skip the script build and use a prebuilt `Name.a` (with `Name.linkargs` beside it). This also skips the .NET SDK check |
-| `EMBER_ROOT` | Make the scripts run `cargo`, `env.sh`, and `player-assets.py` from another engine checkout than `engine/`. The shells always compile against `engine/` |
+| `EMBER_ROOT` | Make the scripts run `cargo`, `env.sh`, `player-assets.py`, and `player-project.sh` from another engine checkout than `engine/`. The shells always compile against `engine/` |
 | `EMBER` | Use a built `ember` binary in the build scripts. Without it they run `cargo run -p ember` inside the engine, and read features through `cargo run -p ember-project --bin ember-features`. Export it, because `ember package` does not pass it on |
 | `EMBER_TOOLCHAINS` | Choose where patched `std` sources and tool caches live. The default is `~/.cache/ember` |
 | `CARGO_TARGET_DIR` | Choose the Cargo output folder. The default is `target/` in the repository |
@@ -108,11 +110,12 @@ The scripts read the features a project needs from the engine, then check them a
 
 | Console | Supported features |
 |---|---|
-| 3DS | `world`, `partition`, `components`, `nav`, `box2d`, `box3d`, `net`, `net-http`, `sync`, `sync-transport` |
+| 3DS, Vita | `world`, `partition`, `components`, `nav`, `box2d`, `box3d`, `net`, `net-http`, `sync`, `sync-transport`, `groups`, `instances`, `parties`, `realm` |
 | PSP | `world`, `partition`, `components`, `nav`, `box2d`, `box3d` |
-| Vita | `world`, `partition`, `components`, `nav`, `box2d`, `box3d`, `net`, `net-http`, `sync`, `sync-transport` |
 | Wii, GameCube, Wii U | `world`, `partition`, `components`, `nav`, `box2d`, `box3d` |
-| Switch | The Vita list plus `cloth`, `cortao`, `ssr`, `dynamic-gi`, `area-lights`, `fbx`, `pmx`, `obj` |
+| Switch | `world`, `partition`, `components`, `nav`, `box2d`, `box3d`, `net`, `net-http`, `sync`, `sync-transport`, `cloth`, `cortao`, `ssr`, `dynamic-gi`, `area-lights`, `fbx`, `pmx`, `obj` |
+
+On 3DS and Vita, `groups` and `instances` enable the Sync transport. Both `parties` and `realm` need `instances`. These features let a client join a server. They do not build the instance host.
 
 Each build also copies the project's third-party notices into the package as `THIRD_PARTY_NOTICES`.
 

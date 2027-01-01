@@ -121,7 +121,8 @@ impl Host for Horizon {
         #[cfg(feature = "seek-lz4")]
         let assets = Assets::BlockDir(
             crate::ASSET_ROOT.into(),
-            ember_asset::BlockFiles::new(ember_3ds_texture::BLOCK_FILE_EXTENSIONS),
+            ember_asset::BlockFiles::new(ember_3ds_texture::BLOCK_FILE_EXTENSIONS)
+                .with_decoder(crate::lz4::decode),
         );
         #[cfg(not(feature = "seek-lz4"))]
         let assets = Assets::Dir(crate::ASSET_ROOT.into());

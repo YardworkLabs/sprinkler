@@ -1,6 +1,7 @@
 use std::collections::{HashMap, VecDeque};
 
-use ember_core::ember_gfx::{AssetStore, MeshData, MeshId, Vec3, Vec4};
+use ember_core::ember_gfx::mips::srgb_to_linear;
+use ember_core::ember_gfx::{AssetStore, MeshData, MeshId, Vec2, Vec3, Vec4};
 use ember_mesh3d::cache::Colors;
 
 use crate::cut::{Corners, Cut, Grid, Part};
@@ -28,6 +29,11 @@ pub fn pack_normal(n: Vec3) -> [i8; 3] {
 
 pub fn unpack_normal(n: [i8; 3]) -> Vec3 {
     Vec3::from(n.map(f32::from)) / 127.0
+}
+
+pub fn unpack_color([r, g, b, a]: [u8; 4]) -> Vec4 {
+    let [r, g, b] = [r, g, b].map(|c| srgb_to_linear(f32::from(c) / 255.0));
+    Vec4::new(r, g, b, f32::from(a) / 255.0)
 }
 
 pub fn write_vertices(mesh: &MeshData, color: impl Fn(Vec4) -> [u8; 4], out: &mut [Vertex]) {
@@ -139,8 +145,9 @@ pub fn write_indices<I: TryFrom<u32>>(mesh: &MeshData, start: usize, out: &mut [
 
 pub trait Gpu {
     type Mesh: Copy;
-    type Index: TryFrom<u32>;
+    type Index: TryFrom<u32> + Into<u32> + Copy;
     fn color(linear: Vec4) -> [u8; 4];
+    fn linear(color: [u8; 4]) -> Vec4;
     fn create(
         &mut self,
         vertices: usize,
@@ -150,6 +157,9 @@ pub trait Gpu {
     fn vertices(&mut self, mesh: Self::Mesh, start: usize) -> &mut [Vertex];
     fn indices(&mut self, mesh: Self::Mesh, start: usize) -> &mut [Self::Index];
     fn written(&mut self, mesh: Self::Mesh, len: usize);
+    fn counts(&self, mesh: Self::Mesh) -> (usize, usize);
+    fn read_vertices(&mut self, mesh: Self::Mesh, start: usize) -> &[Vertex];
+    fn read_indices(&mut self, mesh: Self::Mesh, start: usize) -> &[Self::Index];
     fn free(&mut self, mesh: Self::Mesh);
 }
 
@@ -176,6 +186,7 @@ pub struct MeshCache<M> {
     meshes: HashMap<u64, Cached<M>>,
     frames: u64,
     unfinished: VecDeque<MeshId>,
+    uploaded: Vec<MeshId>,
 }
 
 impl<M> Default for MeshCache<M> {
@@ -184,6 +195,7 @@ impl<M> Default for MeshCache<M> {
             meshes: HashMap::new(),
             frames: 0,
             unfinished: VecDeque::new(),
+            uploaded: Vec::new(),
         }
     }
 }
@@ -281,7 +293,65 @@ impl<M: Copy> MeshCache<M> {
             return Some(false);
         }
         cached.unwritten = None;
+        if data.positions.len() >= LARGE && !data.is_skinned() && !data.has_morph_targets() {
+            self.uploaded.push(id);
+        }
         Some(true)
+    }
+
+    pub fn release_uploaded(&mut self, assets: &mut AssetStore) {
+        for id in self.uploaded.drain(..) {
+            if self.meshes.get(&id.0).is_some_and(|c| {
+                c.mesh.is_some()
+                    && c.unwritten.is_none()
+                    && c.revision == assets.meshes.revision(id)
+            }) {
+                assets.meshes.release_vertices(id);
+            }
+        }
+    }
+
+    pub fn restore<G: Gpu<Mesh = M>>(
+        &mut self,
+        gpu: &mut G,
+        assets: &mut AssetStore,
+        id: MeshId,
+        grid: Option<Grid>,
+    ) {
+        if grid.is_none() || !assets.meshes.vertices_released(id) {
+            return;
+        }
+        let Some(mesh) = self
+            .meshes
+            .get(&id.0)
+            .filter(|c| c.grid != grid)
+            .and_then(|c| c.mesh)
+        else {
+            return;
+        };
+        let Some(data) = assets.meshes.get_mut(id) else {
+            return;
+        };
+        let (vertices, indices) = gpu.counts(mesh);
+        data.positions.reserve_exact(vertices);
+        data.uv0.reserve_exact(vertices);
+        data.colors.reserve_exact(vertices);
+        data.normals.reserve_exact(vertices);
+        data.indices.reserve_exact(indices);
+        while data.positions.len() < vertices {
+            let part = gpu.read_vertices(mesh, data.positions.len());
+            data.positions
+                .extend(part.iter().map(|v| Vec3::from(v.position)));
+            data.uv0.extend(part.iter().map(|v| Vec2::from(v.uv)));
+            data.colors.extend(part.iter().map(|v| G::linear(v.color)));
+            data.normals
+                .extend(part.iter().map(|v| unpack_normal(v.normal)));
+        }
+        while data.indices.len() < indices {
+            let part = gpu.read_indices(mesh, data.indices.len());
+            data.indices.extend(part.iter().map(|&i| i.into()));
+        }
+        data.indexed = indices > 0;
     }
 
     fn refresh<G: Gpu<Mesh = M>>(
@@ -292,6 +362,12 @@ impl<M: Copy> MeshCache<M> {
         grid: Option<Grid>,
     ) -> Option<bool> {
         let revision = assets.meshes.revision(id);
+        if assets.meshes.vertices_released(id)
+            && let Some(cached) = self.meshes.get_mut(&id.0).filter(|c| c.mesh.is_some())
+        {
+            cached.revision = revision;
+            return Some(false);
+        }
         let current = self.meshes.get(&id.0).is_some_and(|c| {
             c.revision == revision
                 && c.retry.is_none_or(|frame| frame > self.frames)
@@ -477,8 +553,6 @@ mod tests {
     use std::cell::Cell;
     use std::sync::{Mutex, Once};
 
-    use ember_core::ember_gfx::Vec2;
-
     use super::*;
 
     #[derive(Default)]
@@ -510,6 +584,10 @@ mod tests {
 
         fn color(c: Vec4) -> [u8; 4] {
             c.to_array().map(|c| (c * 255.0) as u8)
+        }
+
+        fn linear(color: [u8; 4]) -> Vec4 {
+            Vec4::from(color.map(|c| (f32::from(c) + 0.5) / 255.0))
         }
 
         fn create(
@@ -555,6 +633,20 @@ mod tests {
                 (true, start) => self.last.1.as_mut().unwrap()[start..start + len]
                     .copy_from_slice(&self.staging.1[..len]),
             }
+        }
+
+        fn counts(&self, mesh: u32) -> (usize, usize) {
+            assert_eq!(mesh, self.next, "only the last mesh is kept");
+            (self.last.0.len(), self.last.1.as_ref().map_or(0, Vec::len))
+        }
+
+        fn read_vertices(&mut self, _: u32, start: usize) -> &[Vertex] {
+            &self.last.0[start..start + self.part_len(self.last.0.len() - start)]
+        }
+
+        fn read_indices(&mut self, _: u32, start: usize) -> &[u16] {
+            let indices = self.last.1.as_ref().unwrap();
+            &indices[start..start + self.part_len(indices.len() - start)]
         }
 
         fn free(&mut self, mesh: u32) {
@@ -908,9 +1000,9 @@ mod tests {
     }
 
     #[test]
-    fn a_warmed_mesh_comes_in_slices_and_is_drawn_only_once_it_is_whole() {
+    fn a_warmed_mesh_comes_in_slices_and_is_drawn_and_released_only_once_it_is_whole() {
         let mut assets = AssetStore::new();
-        let id = assets.meshes.insert(wavy(4096));
+        let id = assets.meshes.insert(wavy(LARGE as u32));
         let mut whole = Fake {
             room: 1,
             ..Default::default()
@@ -936,7 +1028,12 @@ mod tests {
                 slices += 1;
                 slices < 3
             });
+            cache.release_uploaded(&mut assets);
             frames += 1;
+            assert_eq!(
+                assets.meshes.vertices_released(id),
+                cache.cached(id).is_some()
+            );
         }
         assert_eq!(
             (frames, gpu.tries),
@@ -1313,5 +1410,153 @@ mod tests {
                 .1
                 .is_empty()
         );
+    }
+
+    #[test]
+    fn a_failed_recut_keeps_the_vertices_for_the_next_try() {
+        let mut assets = AssetStore::new();
+        let id = assets.meshes.insert(large_mesh());
+        let mut gpu = Fake {
+            room: 1,
+            ..Default::default()
+        };
+        let mut cache = MeshCache::default();
+        assert!(cache.get(&mut gpu, &assets, id, None).is_some());
+        gpu.room = 0;
+        assert!(cache.get(&mut gpu, &assets, id, halves()).is_none());
+        cache.release_uploaded(&mut assets);
+        assert!(!assets.meshes.vertices_released(id));
+        cache.end_frame();
+        gpu.room = 1;
+        assert!(cache.get(&mut gpu, &assets, id, halves()).is_some());
+    }
+
+    #[test]
+    fn large_static_meshes_leave_their_vertices_on_the_gpu_alone() {
+        let mut assets = AssetStore::new();
+        let skinned = MeshData {
+            joints: vec![[0; 4]; LARGE],
+            weights: vec![Vec4::X; LARGE],
+            ..large_mesh()
+        };
+        let [big, small, skinned] =
+            [large_mesh(), triangle(), skinned].map(|mesh| assets.meshes.insert(mesh));
+        let mut gpu = Fake {
+            room: 8,
+            ..Default::default()
+        };
+        let mut cache = MeshCache::default();
+        for id in [big, small, skinned] {
+            assert!(cache.get(&mut gpu, &assets, id, None).is_some());
+        }
+        cache.release_uploaded(&mut assets);
+        let vertices = |id| assets.meshes.get(id).unwrap().positions.len();
+        assert_eq!([big, small, skinned].map(vertices), [0, 3, LARGE]);
+        gpu.tries = 0;
+        assert_eq!(
+            cache.get(&mut gpu, &assets, big, None).map(|m| m.0),
+            Some(1)
+        );
+        assert_eq!(gpu.tries, 0, "not uploaded again");
+    }
+
+    #[test]
+    fn a_released_mesh_keeps_its_gpu_copy_until_it_gets_new_vertices() {
+        let mut assets = AssetStore::new();
+        let id = assets.meshes.insert(large_mesh());
+        let mut gpu = Fake {
+            room: 1,
+            ..Default::default()
+        };
+        let mut cache = MeshCache::default();
+        assert!(cache.get(&mut gpu, &assets, id, None).is_some());
+        cache.release_uploaded(&mut assets);
+        assets.meshes.get_mut(id).unwrap().name = "renamed".into();
+        assert_eq!(cache.get(&mut gpu, &assets, id, None).map(|m| m.0), Some(1));
+        *assets.meshes.get_mut(id).unwrap() = triangle();
+        assert_eq!(cache.get(&mut gpu, &assets, id, None).map(|m| m.0), Some(2));
+        assert_eq!((gpu.last.0.len(), &gpu.live[..]), (3, &[2][..]));
+    }
+
+    #[test]
+    fn a_released_mesh_is_cut_from_its_gpu_copy_when_it_meets_another_grid() {
+        let corners = [
+            Vec2::new(0.1, 0.1),
+            Vec2::new(0.9, 0.1),
+            Vec2::new(0.1, 0.4),
+            Vec2::new(0.6, 0.6),
+        ];
+        let mesh = MeshData {
+            normals: (0..LARGE).map(|i| [Vec3::X, Vec3::NEG_Z][i % 2]).collect(),
+            uv0: (0..LARGE).map(|i| corners[i % 4]).collect(),
+            colors: (0..LARGE)
+                .map(|i| Vec4::new((i % 5) as f32 / 4.0, 0.5, 0.0, 1.0))
+                .collect(),
+            ..wavy(LARGE as u32)
+        };
+        let flat = MeshData {
+            indices: Vec::new(),
+            indexed: false,
+            ..mesh.clone()
+        };
+        for mesh in [mesh, flat] {
+            let mut assets = AssetStore::new();
+            let [kept, released] = [mesh.clone(), mesh].map(|mesh| assets.meshes.insert(mesh));
+            let upload = |cache: &mut MeshCache<u32>, gpu: &mut Fake, assets: &_, id, grid| {
+                let parts = cache.get(gpu, assets, id, grid).unwrap().2.to_vec();
+                (gpu.last.clone(), parts)
+            };
+            let new = || Fake {
+                room: 1,
+                part: 1000,
+                ..Default::default()
+            };
+            let expected = upload(
+                &mut MeshCache::default(),
+                &mut new(),
+                &assets,
+                kept,
+                halves(),
+            );
+            assert!(expected.1.len() > 1);
+            let (mut gpu, mut cache) = (new(), MeshCache::default());
+            upload(&mut cache, &mut gpu, &assets, released, None);
+            cache.release_uploaded(&mut assets);
+            cache.restore(&mut gpu, &mut assets, released, None);
+            assert!(assets.meshes.vertices_released(released), "no cut to make");
+            cache.restore(&mut gpu, &mut assets, released, halves());
+            assert!(upload(&mut cache, &mut gpu, &assets, released, halves()) == expected);
+            cache.release_uploaded(&mut assets);
+            cache.restore(&mut gpu, &mut assets, released, halves());
+            assert!(assets.meshes.vertices_released(released), "cut that way");
+        }
+    }
+
+    #[test]
+    fn colors_come_back_from_the_gpu_as_they_were_packed() {
+        for c in 0..=255 {
+            let color = [c, 255 - c, c / 2, c];
+            let [r, g, b, a] = unpack_color(color).to_array();
+            assert_eq!(
+                ember_quad2d::draw::rgba32(ember_core::Color { r, g, b, a }).to_le_bytes(),
+                color
+            );
+        }
+    }
+
+    fn large_mesh() -> MeshData {
+        MeshData {
+            positions: vec![Vec3::X; LARGE],
+            ..Default::default()
+        }
+    }
+
+    fn halves() -> Option<Grid> {
+        Some(Grid {
+            size: Vec2::splat(256.0),
+            tile: Vec2::splat(128.0),
+            columns: 2,
+            rows: 2,
+        })
     }
 }

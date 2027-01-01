@@ -218,6 +218,7 @@ pub mod r3d {
         pub fn vramAlloc(size: usize) -> *mut c_void;
         pub fn vramFree(mem: *mut c_void);
         pub fn GSPGPU_FlushDataCache(address: *const c_void, size: u32) -> i32;
+        pub fn GSPGPU_InvalidateDataCache(address: *mut c_void, size: u32) -> i32;
         pub fn C3D_SyncTextureCopy(
             input: *mut u32,
             input_dim: u32,

@@ -1,4 +1,16 @@
 console_nightly=nightly-2026-12-15
+console_network_features='net|net-http|sync|sync-transport|groups|instances|parties|realm'
+
+project_show() {
+  if [ -n "${EMBER:-}" ]; then "$EMBER" project show "$@"
+  else (cd "$engine" && cargo run -q --locked -p ember -- project show "$@")
+  fi
+}
+
+console_copy_project() {
+  . "$engine/tools/player-project.sh"
+  copy_player_project "$@"
+}
 
 console_require_nightly() {
   local sysroot

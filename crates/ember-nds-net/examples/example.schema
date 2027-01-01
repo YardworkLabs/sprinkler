@@ -1,0 +1,10 @@
+entity player relevance=everyone despawn
+field name string max=16
+field ready bool
+field hand bytes max=256 owner
+
+message chat command rate=5 burst=5
+field text string max=64
+
+message notice event
+field code u8

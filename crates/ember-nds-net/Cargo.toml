@@ -1,0 +1,34 @@
+[package]
+name = "ember-nds-net"
+description = "Ember Sync networking for the Nintendo DS host: ember-sync's client without std, a polled ws:// client over dswifi sockets, and the sync and instances module slots as C functions"
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+publish = false
+
+[lib]
+crate-type = ["staticlib", "rlib"]
+
+[features]
+default = ["resolver"]
+resolver = []
+host = []
+
+[dependencies]
+ember-sync = { path = "../../engine/crates/ember-sync", default-features = false, features = ["instances"] }
+
+[[example]]
+name = "probe"
+required-features = ["host"]
+
+[profile.dev]
+panic = "abort"
+
+[profile.release]
+opt-level = "z"
+lto = true
+codegen-units = 1
+panic = "abort"
+debug = false
+
+[workspace]
